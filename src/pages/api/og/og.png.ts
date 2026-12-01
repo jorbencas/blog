@@ -99,12 +99,9 @@ export const GET: APIRoute = async ({ request }) => {
     const { searchParams } = new URL(request.url);
 
     const rawTitle = searchParams.get("title")?.trim() || SITE_NAME;
-    const title = rawTitle
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/&/g, "&amp;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#x27;");
+    // Satori dibuja texto literal (no interpreta HTML), asi que NO se escapa:
+    // con escape salian entidades HTML en la imagen en vez del caracter real.
+    const title = rawTitle;
 
     const sectionParam = searchParams.get("section")?.trim()?.toLowerCase() || "";
     const tagsParam = searchParams.get("tags")?.trim() ?? "";
