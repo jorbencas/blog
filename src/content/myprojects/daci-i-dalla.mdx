@@ -1,0 +1,205 @@
+---
+draft: false
+title: "D'ACÍ I D'ALLÀ: Mapa interactivo de refranes y expressions de la Comunitat Valenciana"
+description: "Plataforma bilingüe ca/es hecha con Astro que recoge 56 refranes y dichos populares sobre un mapa interactivo de la Comunitat Valenciana: Leaflet, GeoJSON de las 3 provincias, filtros por categoría, SEO completo, Docker y despliegue automático en GitHub Pages."
+pubDate: "2026/12/01"
+tags: ["astro", "typescript", "tailwindcss", "leaflet", "i18n", "mapas", "patrimonio", "opensource", "proyectos"]
+image: "img/daci_i_dalla/daci_i_dalla_cover-1200.webp"
+repository: "https://github.com/jorbencas/daci-i-dalla"
+url: "https://jorbencas.github.io/daci-i-dalla/"
+author: "Jorge Beneyto Castelló"
+---
+
+Cada pueblo de la Comunitat Valenciana tiene su forma de decir las cosas: *"Boca tancada, no entra mosca"*, *"Qui calla no s'equivoca"*, dichos que mi abuela usaba sin pensarlo y que vamos perdiendo. Existían dispersos en libretas, en cadenas de WhatsApp y en la memoria de la gente mayor, sin ningún sitio donde juntarlos.
+
+**Mi motivación:** Quería darles un hogar digital con identidad propia —no un listado aburrido, sino algo que hiciera justicia a cómo se cuentan estos refranes: **por pueblos, con un mapa, en valenciano y en castellano**. Así nació **D'ACÍ I D'ALLÀ**, "de aquí y de allá": la voz de nuestros pueblos, contada desde donde se dicen.
+
+---
+
+## El problema real
+
+Los refranes son patrimonio inmaterial, pero en internet están rotos:
+
+- **Sin contexto geográfico**: un refrán de la Safor suena igual en una web genérica que en Vall d'Uixó
+- **Monolingües**: o todo en castellano, o todo en valenciano; casi nunca los dos con la misma calidad
+- **Sin estructura**: nada de comarcas, categorías ni municipios — solo "listas de 100 refranes"
+- **Sin buscador**: encuentra el que ya se lo sabe, no el que lo recuerda a medias
+
+Necesitaba una plataforma que respondiera a tres preguntas: **¿dónde se dice?, ¿a qué categoría pertenece?, ¿cómo suena en mi idioma?**
+
+---
+
+## Qué es
+
+Una web estática bilingüe construida con **Astro 5 + TypeScript estricto**, con 324 páginas generadas en build:
+
+| Sección | Qué encontrarás |
+|---------|-----------------|
+| **Mapa interactivo** | Leaflet con GeoJSON de las 3 provincias, filtros por categoría y popups con enlace al municipio |
+| **Refranes** | Índice con buscador + ficha de cada refrán (texto, significado, categoría, municipios donde se dice) |
+| **Comarcas** | 31 comarcas con sus refranes y municipios |
+| **Municipios** | 52 municipios con ficha propia y su refranero local |
+| **Categorías** | 12 categorías (amor, trabajo, tiempo, ingenio...) con conteo y filtrado |
+| **Participa** | Formulario para enviar nuevos refranes |
+| **Sobre el proyecto** | Historia, metodología y créditos |
+
+Contenido de ejemplo real: **56 refranes, 52 municipios, 31 comarcas, 12 categorías** — todo tipado en TypeScript desde `src/data/`, no en JSON suelto, para que el compilador sea el que valide el contenido.
+
+---
+
+## El mapa: Leaflet con estilo propio
+
+Lo más visual es el mapa. Uso Leaflet + OpenStreetMap con un GeoJSON ligero (~12 KB) que dibuja las fronteras de las tres provincias, y **pines al estilo Google Maps** generados con `L.divIcon` — una gota roja con el número de expresiones de cada punto:
+
+```ts
+function pinIcon(count: number): L.DivIcon {
+  return L.divIcon({
+    className: 'dida-pin',
+    html: `
+      <div class="dida-pin__marker">
+        <div class="dida-pin__count">${count}</div>
+      </div>
+      <div class="dida-pin__shadow"></div>`,
+    iconSize: [40, 54],
+    iconAnchor: [20, 52],
+    popupAnchor: [0, -48],
+  });
+}
+```
+
+```css
+.dida-pin__marker {
+  width: 34px; height: 46px;
+  background: #ea4335;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.dida-pin__marker:hover { transform: rotate(-45deg) scale(1.15); }
+.dida-pin__count {
+  transform: rotate(45deg);          /* deshace la rotación del pin */
+  color: #c45c26; font-weight: 800; font-size: 15px;
+}
+```
+
+Los popups están estilizados con la paleta del proyecto (oliva/terracota) y enlazan a la ficha del municipio. Y como no podía ser de otra forma: los marcadores respetan `prefers-reduced-motion` y el foco de teclado.
+
+---
+
+## Arquitectura de rutas bilingüe
+
+Toda la web vive bajo `/ca/` y `/es/` con rutas dinámicas de Astro:
+
+```astro
+<!-- src/pages/[lang]/index.astro -->
+export function getStaticPaths() {
+  return [
+    { params: { lang: 'ca' }, props: { lang: 'ca' } },
+    { params: { lang: 'es' }, props: { lang: 'es' } },
+  ];
+}
+```
+
+Cada página declara sus `hreflang` alternates y la raíz `/` redirige según el idioma preferido del navegador (`localStorage` → `navigator.language`). El i18n es un diccionario tipado en `src/i18n/ui.ts`: si falta una clave, el TypeScript te avisa en build.
+
+**Base path configurable**: el mismo build sirve para GitHub Pages (`/daci-i-dalla`) y para Docker (`/`), controlado por la variable `BASE_PATH` en `astro.config.mjs` y normalizado en `src/utils/base.ts`.
+
+---
+
+## SEO de verdad (no solo el title)
+
+Cada una de las 324 páginas sale con:
+
+- `canonical` + `hreflang` (ca, es, x-default)
+- **JSON-LD** con `@graph`: `Person` (autor), `WebSite`, `WebPage` y `BreadcrumbList`
+- Open Graph completo con imagen PNG real 1200×630 (los crawlers **no renderizan SVG** en `og:image` — error clásico)
+- Twitter Cards `summary_large_image`
+- Sitemap generado por `@astrojs/sitemap`
+
+```ts
+// src/utils/seo.ts — el grafo estructurado que se inyecta en <head>
+export function buildJsonLd(opts: SeoOpts) {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Person', '@id': `${siteBase}/#jorge-beneyto-castello`, name: 'Jorge Beneyto Castelló' },
+      { '@type': 'WebSite', author: { '@id': personId }, creator: { '@id': personId } },
+      { '@type': 'WebPage', url: canonical, breadcrumb: { '@id': `${canonical}#breadcrumb` } },
+      // BreadcrumbList generado desde la URL: /ca/refranes/slug → Home › Refranys › "Boca tancada..."
+    ],
+  };
+}
+```
+
+Puedes comprobarlo con el [Rich Results Test de Google](https://search.google.com/test/rich-results) sobre cualquier página en vivo.
+
+---
+
+## Publicación: GitHub Actions → GitHub Pages → Docker
+
+**GitHub Pages** (fuente = Actions): un workflow construye con `BASE_PATH=/daci-i-dalla` y publica en `https://jorbencas.github.io/daci-i-dalla/`.
+
+**Docker** para self-hosting, multi-stage y con nginx maduro:
+
+```dockerfile
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY . .
+RUN npm ci && npm run build
+
+FROM nginx:1.27-alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+```
+
+El `nginx.conf` incluye gzip, caché de `/_astro/` con hash inmutable, **404 real** (no el SPA-fake) y security headers. Arrancarlo es literal:
+
+```bash
+docker compose up -d --build
+# → http://localhost:8080
+```
+
+---
+
+## Stack técnico
+
+| Tecnología | Uso |
+|------------|-----|
+| **Astro 5** | Generación estática de las 324 páginas |
+| **TypeScript estricto** | Datos tipados: refranes, municipios, comarcas, i18n |
+| **Tailwind CSS 4** | Diseño (paleta olive/terracotta/cream, paper-texture) |
+| **Leaflet + OpenStreetMap** | Mapa interactivo con GeoJSON de provincias |
+| **@astrojs/sitemap** | Sitemap con `serialize` priorizando secciones |
+| **GitHub Actions + Pages** | CI/CD y hosting gratuito |
+| **Docker + nginx** | Self-hosting con caché y headers de seguridad |
+| **Decap CMS** | Panel `/admin/` preparado para edición sin código |
+
+---
+
+## Lo que aprendí
+
+1. **Los crawlers no leen SVG**: `og:image` apuntando a un SVG pasa los tests pero no se renderiza en WhatsApp/Facebook. Solución: PNG real 1200×630 con `og:image:width/height/type`.
+2. **Contenido tipado > JSON**: mover los 56 refranes a `.ts` con interfaces me da autocompletado y errores en build en lugar de fallos silenciosos en runtime.
+3. **Base path con variable de entorno**: el mismo código sirve en GitHub Pages y en Docker sin `if` por todas partes — solo `BASE_PATH` y una utilidad `url()`.
+4. **`L.divIcon` para el look & feel**: Leaflet no da estilo a los marcadores nativos, pero inyectando HTML/CSS consigues el pin de Google Maps con contador en 20 líneas.
+5. **Migas de pan desde la URL**: el `BreadcrumbList` de JSON-LD se genera parseando `path.split('/')` — sin tocar cada página a mano.
+6. **i18n con diccionario tipado**: `t('clave', lang)` devuelve `string` o rompe el build si falta la clave en alguno de los dos idiomas.
+
+---
+
+## Roadmap
+
+- Activar Decap CMS para que cualquiera pueda enviar refranes sin tocar código
+- Importar el refranero completo desde corpus abiertos (RACV, CRPV)
+- Audio: grabaciones de vecinos diciendo el refrán en su variante local
+- Modo offline (PWA) para consultar el refranero sin conexión
+
+---
+
+## En vivo y repositorio
+
+🌐 **Web**: [jorbencas.github.io/daci-i-dalla](https://jorbencas.github.io/daci-i-dalla/)
+💻 **Código**: [github.com/jorbencas/daci-i-dalla](https://github.com/jorbencas/daci-i-dalla)
+
+Fet amb amor per Jorge Beneyto Castelló ❤️
