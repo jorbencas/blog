@@ -3,7 +3,7 @@ title: "Weekly Tech Recap W46"
 description: "¿Pensando en que NVIDIA seguiría su ascenso meteórico? Esta semana ha sido un baño de realidad. Entre acusaciones de manipulación de mercado, escándal"
 pubDate: "2026-11-14"
 author: "Jorge Beneyto Castelló"
-image: "public/img/arquitectura_web.webp"
+image: "img/2026_w46_tech_recap/2026_w46_tech_recap_cover-1200.webp"
 tags: ["tech", "weekly-recap", "nvidia", "ia", "ciberseguridad", "hardware", "nodejs", "opensource", "xataka", "hacker-news"]
 slug: "2026-w46-tech-recap"
 draft: true

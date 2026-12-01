@@ -3,7 +3,7 @@ title: "Weekly Tech Recap W47"
 description: "¿Cómo lleváis el Black Friday, cazando alguna ganga tecnológica o ya pensando en el código que os espera? Porque mientras unos gastaban, otros seguían"
 pubDate: "2026-11-21"
 author: "Jorge Beneyto Castelló"
-image: "public/img/arquitectura_web.webp"
+image: "img/2026_w47_tech_recap/2026_w47_tech_recap_cover-1200.webp"
 tags: ["tech", "weekly-recap", "nvidia", "ia", "ciberseguridad", "programacion", "devops", "cloud", "hacker-news", "computerhoy"]
 slug: "2026-w47-tech-recap"
 draft: true

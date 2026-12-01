@@ -3,7 +3,7 @@ title: "Weekly Tech Recap W48"
 description: "¿Ya quemaste la tarjeta en el Black Friday? Parece que los hackers también han estado aprovechando, y no solo para ofertas. Esta semana se han multipl"
 pubDate: "2026-11-28"
 author: "Jorge Beneyto Castelló"
-image: "public/img/arquitectura_web.webp"
+image: "img/2026_w48_tech_recap/2026_w48_tech_recap_cover-1200.webp"
 tags: ["tech", "weekly-recap", "ia", "ciberseguridad", "programacion", "linux", "ai", "developers", "xataka", "hackernews"]
 slug: "2026-w48-tech-recap"
 draft: true
