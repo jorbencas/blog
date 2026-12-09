@@ -70,10 +70,7 @@ const ogImageType = coverURL
 const ogImageUrl = coverURL ?? ogImageURLObj.toString();
 
 const canonicalObj = new URL(Astro.url.pathname, Astro.site);
-const canonicalURL =
-  canonicalObj.toString().endsWith("/") && canonicalObj.pathname !== "/"
-    ? canonicalObj.toString().slice(0, -1)
-    : canonicalObj.toString();
+const canonicalURL = canonicalObj.toString();
 const pubDateISO = pubDate ? new Date(pubDate).toISOString() : undefined;
 const modDateISO = dateModified ? new Date(dateModified).toISOString() : pubDateISO;
 
@@ -244,6 +241,7 @@ if (isHome) {
 <!-- SEO Estándar -->
 <title>{cleanTitle}</title>
 <meta name="description" content={cleanDescription} />
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
 <link rel="canonical" href={canonicalURL.toString()} />
 <link rel="alternate" hreflang="es" href={canonicalURL.toString()} />
 <link rel="alternate" hreflang="x-default" href={canonicalURL.toString()} />
@@ -257,6 +255,9 @@ if (isHome) {
 }
 {modDateISO && <meta property="article:modified_time" content={modDateISO} />}
 {author && <meta property="article:author" content={author} />}
+{!isHome && pageType !== "tool" && section && (
+  <meta property="article:section" content={section} />
+)}
 
 <!-- [TIP] Metas de personalización móvil y branding añadidos -->
 <meta name="theme-color" content="#06b6d4" />
