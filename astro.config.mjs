@@ -22,9 +22,6 @@ export default defineConfig({
       } else if (item.url.includes("/posts/")) {
         item.priority = 0.7;
         item.changefreq = "weekly";
-      } else if (item.url.includes("/retos/")) {
-        item.priority = 0.6;
-        item.changefreq = "monthly";
       } else if (item.url.includes("/tags/")) {
         item.priority = 0.5;
         item.changefreq = "weekly";
