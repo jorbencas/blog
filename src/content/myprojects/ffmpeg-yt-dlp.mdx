@@ -1,9 +1,9 @@
 ---
 draft: false
-title: "FFmpeg + yt-dlp Pipeline: Conversor, Descargador y Editor de Vídeo con 33 Modos"
-description: "Navaja suiza del vídeo: 33 modos de operación para descargar, convertir, cortar, poner efectos y editar. Compose mode, HLS streaming, scripts de automatización, GPU automática y presets para redes sociales. Todo en un solo script."
+title: "FFmpeg + yt-dlp Pipeline: Conversor, Descargador y Editor de Vídeo con 35 Modos"
+description: "Navaja suiza del vídeo: 35 modos de operación para descargar, convertir, cortar, poner efectos y editar. Compose mode, HLS streaming, scripts de automatización, GPU automática y presets para redes sociales. Todo en un solo script."
 pubDate: "2026/08/03"
-updatedDate: "2026/09/03"
+updatedDate: "2026/12/09"
 tags: ["ffmpeg", "yt-dlp", "docker", "bash", "vídeo", "automatización", "linux"]
 image: "img/ffmpeg_yt_dlp/ffmpeg_yt_dlp_cover-1200.webp"
 repository: "https://github.com/jorbencas/devjobs/tree/master/ffmpeg-yt-dlp"
@@ -14,7 +14,7 @@ Tengo un problema que me llevaba persiguiendo mucho tiempo: acumulo vídeos en m
 
 Un día me dije: **esto tiene que ser más fácil**. Quiero una sola herramienta donde pueda decirle "cortame esto de aquí a aquí y pásalo a formato Telegram" y que haga todo solo. Sin copiar comandos, sin buscar tutoriales, sin equivocarme.
 
-Así nació **midu.sh**: un script que ahora tiene 33 modos de operación. Empezó siendo un scriptito para cortar vídeos y fue creciendo hasta convertirse en una navaja suiza del vídeo.
+Así nació **midu.sh**: un script que ahora tiene 35 modos de operación. Empezó siendo un scriptito para cortar vídeos y fue creciendo hasta convertirse en una navaja suiza del vídeo.
 
 ---
 
@@ -34,7 +34,7 @@ Creé **midu.sh**: un script que junta todo lo que necesitas para trabajar con v
 
 ---
 
-## Los 33 modos
+## Los 35 modos
 
 ### Descarga y extracción
 
@@ -94,6 +94,17 @@ El corte lossless funciona porque ffmpeg puede leer y escribir contenedores como
 | `convert` | Convertir/comprimir con presets | `--convert -s telegram` |
 | `fps` | Cambiar frames por segundo | `--fps 60` |
 | `speed` | Acelerar o ralentizar | `--speed 2.0` |
+| `convert-audio` | Convertir archivos de audio (wav/flac/m4a/ogg...) a mp3 | `--convert-audio` |
+
+`convert-audio` busca archivos de audio en un directorio y los convierte a **mp3** por defecto (libmp3lame). Salta los que ya están convertidos, así que puedes repetirlo sin miedo a re-procesar nada:
+
+```bash
+./midu.sh --convert-audio                        # ./test → ./optimizados
+./midu.sh --convert-audio -i ./audios -o ./mp3   # Directorios personalizados
+./midu.sh --convert-audio -of flac               # Otro formato de salida (opcional)
+```
+
+También está en el menú interactivo como **`36) Conversión de audio a mp3`**.
 
 ### Efectos de imagen
 
@@ -318,6 +329,7 @@ El script detecta automáticamente el hardware disponible:
 | `--resume [FILE]` | Continuar desde checkpoint |
 | `--retry` | Reintentar archivos fallidos al terminar |
 | `--compose` | Modo compose: selección de pistas personalizada |
+| `--convert-audio` | Convertir archivos de audio locales a mp3 (o `-of` otro formato) |
 
 ---
 
@@ -506,7 +518,7 @@ ffmpeg-yt-dlp/
 │   ├── backup_youtube.sh  # backup automático de canales de YouTube
 │   └── monitor_folder.sh  # monitoreo y compresión automática (+ pipeline)
 └── test_video/
-    ├── midu.sh            # script principal (~6000 líneas, 33 modos, v5.0.0)
+    ├── midu.sh            # script principal (~6000 líneas, 35 modos, v5.0.0)
     ├── optimizados/       # vídeos convertidos (por defecto)
     └── test/              # vídeos de entrada (por defecto)
 ```

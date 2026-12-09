@@ -1,7 +1,7 @@
 ---
 draft: false
 title: "Instalación de FFmpeg + yt-dlp: Conversor de Vídeo y Pipeline de Compresión"
-description: "Guía completa para instalar y configurar midu.sh, el conversor de vídeo con 33 modos. Docker, sin Docker, monitor de compresión automática y preview watcher para WSL y Linux nativo."
+description: "Guía completa para instalar y configurar midu.sh, el conversor de vídeo con 35 modos. Docker, sin Docker, monitor de compresión automática y preview watcher para WSL y Linux nativo."
 pubDate: "2026/09/04"
 updatedDate: "2026/09/08"
 tags: ["ffmpeg", "yt-dlp", "docker", "instalación", "vídeo", "linux"]
@@ -11,7 +11,7 @@ author: "Jorge Beneyto Castelló"
 
 FFmpeg es la navaja suiza del vídeo: puede convertir, cortar, comprimir, poner efectos, extraer audio... Pero su sintaxis es brutal. Un solo comando puede tener 30 parámetros y si te equivocas en uno, el vídeo sale corrupto o pesadísimo.
 
-**midu.sh** es un wrapper que simplifica todo: 33 modos de operación donde solo tienes que decirle "cortame esto de aquí a aquí" y él se encarga del resto. Pero para que funcione, necesitas instalarlo correctamente. Aquí te explico cómo, por qué cada paso importa, y dónde configurar cada cosa.
+**midu.sh** es un wrapper que simplifica todo: 35 modos de operación donde solo tienes que decirle "cortame esto de aquí a aquí" y él se encarga del resto. Pero para que funcione, necesitas instalarlo correctamente. Aquí te explico cómo, por qué cada paso importa, y dónde configurar cada cosa.
 
 ---
 
@@ -21,7 +21,7 @@ FFmpeg es la navaja suiza del vídeo: puede convertir, cortar, comprimir, poner 
 |-------------|----------|------------------------|
 | [**FFmpeg**](https://ffmpeg.org/) | Convertir, cortar, comprimir, editar vídeos | Estándar de facto, soporta todo codec, gratuito, potente. No hay alternativa real comparable |
 | **yt-dlp** | Descargar de YouTube y 1000+ sitios | Fork de youtube-dl activo, más rápido, más sitios soportados, mejor mantenido |
-| **midu.sh** | Wrapper de ambos con 33 modos | Simplifica la sintaxis de ffmpeg, añade presets para redes sociales, auto-detección de GPU |
+| **midu.sh** | Wrapper de ambos con 35 modos | Simplifica la sintaxis de ffmpeg, añade presets para redes sociales, auto-detección de GPU |
 
 **¿Por qué no Handbrake?** Handbrake es GUI y no se automatiza. No puedes ponerlo en un pipeline Docker.
 **¿Por qué no otras?** Ninguna otra herramienta combina descarga + conversión + edición + automatización en un solo script.
@@ -57,7 +57,7 @@ docker compose up
 
 **¿Qué hace `docker compose build`?** Descarga una imagen base Alpine Linux y le instala ffmpeg, yt-dlp, bash y python3. Tarda ~2 minutos la primera vez.
 
-**¿Qué hace `docker compose up`?** Arranca el contenedor `downloader` con el menú interactivo de midu.sh. Puedes seleccionar entre los 33 modos.
+**¿Qué hace `docker compose up`?** Arranca el contenedor `downloader` con el menú interactivo de midu.sh. Puedes seleccionar entre los 35 modos.
 
 ### Verificar que funciona
 
@@ -330,7 +330,7 @@ ffmpeg-yt-dlp/
 │   ├── backup_youtube.sh  # Backup de canales de YouTube
 │   └── monitor_folder.sh  # Monitor de compresión (usado por Docker)
 └── test_video/
-    ├── midu.sh            # Script principal (~6000 líneas, 33 modos)
+    ├── midu.sh            # Script principal (~6000 líneas, 35 modos)
     ├── optimizados/       # Vídeos convertidos
     └── test/              # Vídeos de entrada
 ```
