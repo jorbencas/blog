@@ -16,7 +16,10 @@ export interface Props {
   pubDate?: string | Date;
   dateModified?: string | Date;
   author?: string;
-  pageType?: "blog" | "tool";
+  pageType?: "blog" | "tool" | "project";
+  image?: string;
+  repository?: string;
+  url?: string;
   prevPage?: string;
   nextPage?: string;
 }
@@ -29,6 +32,9 @@ const {
   dateModified,
   author = AUTHOR_NAME,
   pageType = "blog",
+  image,
+  repository,
+  url,
   prevPage,
   nextPage,
 } = Astro.props as Props;
@@ -76,6 +82,9 @@ const finalDescription = description || SITE_DESCRIPTION;
       dateModified={dateModified}
       author={author}
       pageType={pageType}
+      image={image}
+      repository={repository}
+      url={url}
     />
     {prevPage && <link rel="prev" href={prevPage} />}
     {nextPage && <link rel="next" href={nextPage} />}
