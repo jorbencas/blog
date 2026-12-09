@@ -50,6 +50,7 @@ const myprojects = defineCollection({
     title: z.string(),
     description: z.string(),
     pubDate: z.string().or(z.date()).transform((v) => new Date(v)),
+    updatedDate: z.string().or(z.date()).transform((v) => new Date(v)).optional(),
     tags: z.array(z.string()).default([]),
     image: z.string().optional(),
     repository: z.string().optional(),
