@@ -3,7 +3,7 @@ title: "Weekly Tech Recap W49"
 description: "¿Quién necesita puentes por el Día de la Constitución cuando los modelos de IA se descubren cosas a sí mismos y Jensen Huang pasa por el banquillo del"
 pubDate: "2026-12-05"
 author: "Jorge Beneyto Castelló"
-image: "public/img/arquitectura_web.webp"
+image: "img/2026_w49_tech_recap/2026_w49_tech_recap_cover-1200.webp"
 tags: ["tech", "weekly-recap", "nvidia", "ciberseguridad", "docker", "azure", "ia", "devops", "xataka", "hackernews"]
 slug: "2026-w49-tech-recap"
 draft: true
