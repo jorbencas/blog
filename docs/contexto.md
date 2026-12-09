@@ -1,6 +1,6 @@
 # Contexto del proyecto — Blog
 
-**Última actualización**: 2026-11-10 (Tech Pulse: contadores sincronizados con más fuentes)
+**Última actualización**: 2026-12-09 (Mejora SEO: meta tags, JSON-LD de proyectos, sitemap/robots)
 **Stack**: Astro 6.4 + Svelte 5 + Tailwind CSS 4.3 | Vercel static | Node >= 22
 **Idioma**: Español
 **Deploy**: `blog-jorbencas.vercel.app`
@@ -39,6 +39,7 @@
 | 2026-07 | **Disqus comments**: Componente `Disqus.astro` añadido a `PostLayout.astro` — comentarios en todos los posts. Shortname: `jorbencas` |
 | 2026-11 | **Tech Pulse actualizado**: páginas del proyecto/guía reescritas (gestor de fuentes, 572 fuentes, 214 tests, estrenos y enlaces Telegram), enlaces mdtools retirados |
 | 2026-11 | **Tech Pulse contadores**: sincronizados con test_githubActions — 628 fuentes en FUENTES, 637 en el snapshot del gestor, 224 tests (añadidos Movistar+, 3 RSS de noticias y 55 fuentes al pipeline) |
+| 2026-12 | **Mejora SEO**: `updatedDate` real en myprojects (schema + ContentLayout → `dateModified` en articles), JSON-LD `CreativeWork` con `codeRepository`/`sameAs` para proyectos, cover real como `og:image` (fallback `/api/og`), canónico con barra final (alineado al sitemap), meta `robots`/`author`/`article:section`, sitemap sin rama `/retos/`, `Disallow: /api/` en robots.txt, frontmatter de daci-i-dalla optimizado (title 59 / description 146 chars) |
 
 ## Mejoras implementadas
 
@@ -105,6 +106,17 @@
 - **src/content/myprojects/devjobs-automation-suite.mdx** y **src/components/home/MostReadSection.astro**: link text/label al nuevo título ("Tech Pulse")
 - Build verificado sin errores
 
+### 8. Mejora SEO (daci-i-dalla + pipeline global) ✅
+- **src/content.config.ts**: schema `myprojects` con `updatedDate` (antes Zod lo descartaba; `article:modified_time` = publicación en todos los proyectos)
+- **src/layouts/ContentLayout.astro**: reenvía `dateModified`, `image` (resuelta), `repository`, `url` y `pageType` (`blog`/`project`) a `Layout`
+- **src/components/SEO.astro**: props `image`/`repository`/`url`; `pageType` con `"project"` → JSON-LD `CreativeWork` (+`codeRepository`, `sameAs`) en vez de `BlogPosting`; `og:image` = cover real del frontmatter con `og:image:type` por extensión (fallback `/api/og/og.png`); canónico **con** barra final (igual que sitemap/hreflang/breadcrumbs); `<meta name="robots">` (`index, follow, max-image-preview:large, max-snippet:-1`); `<meta name="author">` en todas las páginas; `article:section`
+- **src/layouts/Layout.astro**: acepta/pasa `image`, `repository`, `url`; `pageType: "blog" | "tool" | "project"`
+- **astro.config.mjs**: serialize del sitemap sin la rama `/retos/` (sección inexistente)
+- **public/robots.txt**: `Disallow: /api/`
+- **src/content/myprojects/daci-i-dalla.mdx**: title → 59 chars, description → 146 chars (sin truncar), `updatedDate: 2026/12/09`
+- Commits: `[seo] usar updatedDate real en la colección myprojects` … `[seo] ajustar title y description del proyecto daci-i-dalla` (6 en total)
+- Build verificado sin errores; HTML de `/proyectos/daci-i-dalla/` validado (title/description completos, canónico = sitemap, `og:image` cover webp 1200×630, JSON-LD `CreativeWork`)
+
 ## Contenido
 
 5 colecciones MDX en `src/content/`:
@@ -133,7 +145,8 @@ Orden de secciones: Mis_Proyectos → Mini_Herramientas → Retos → Últimos_P
 
 ## Archivos relevantes
 
-- **Layouts**: `PostLayout.astro` (TOC en grid), `Layout.astro` (tema, anti-flash), `ProjectLayout.astro`
+- **Layouts**: `PostLayout.astro` (TOC en grid), `Layout.astro` (tema, anti-flash), `ProjectLayout.astro`, `ContentLayout.astro` (orquesta SEO: pageType/image/dateModified → Layout)
+- **SEO**: `src/components/SEO.astro` (title/description truncados 60/155, canónico, hreflang, OG/Twitter, JSON-LD por pageType: home/tool/project/blog, `og:image` cover→fallback `/api/og`), sitemap vía `@astrojs/sitemap` en `astro.config.mjs`, `public/robots.txt`
 - **Componentes clave**: `TableOfContents.astro` (mobile details + desktop sidebar), `Breadcrumbs.astro`, `Navbar.astro` (slot para buscador mobile, botón X dedicado para cerrar menú, sin cierre por backdrop/Escape/resize), `Header.astro`, `Buscador.astro`, `CopyPost.astro` (3 botones), `ScrollToTop.astro`, `Archive.astro` (todos los años visibles, sin toggle), `CodeTabs.svelte` (4-lang tabs interactivos), `Disqus.astro` (comentarios)
 - **Cards**: `Card.astro` (unificado, paramétrico por acento: cyan/emerald/purple, aspectRatio, overlay, difficulty badge, repository icon)
 - **Guías**: 15 archivos `src/content/posts/guia-0-100-*.mdx`
