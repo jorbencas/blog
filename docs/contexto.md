@@ -1,6 +1,6 @@
 # Contexto del proyecto — Blog
 
-**Última actualización**: 2026-12-09 (Mejora SEO: meta tags, JSON-LD de proyectos, sitemap/robots)
+**Última actualización**: 2026-12-10 (Post canónico Project Generator + fix enlaces /myprojects/)
 **Stack**: Astro 6.4 + Svelte 5 + Tailwind CSS 4.3 | Vercel static | Node >= 22
 **Idioma**: Español
 **Deploy**: `blog-jorbencas.vercel.app`
@@ -40,6 +40,7 @@
 | 2026-11 | **Tech Pulse actualizado**: páginas del proyecto/guía reescritas (gestor de fuentes, 572 fuentes, 214 tests, estrenos y enlaces Telegram), enlaces mdtools retirados |
 | 2026-11 | **Tech Pulse contadores**: sincronizados con test_githubActions — 628 fuentes en FUENTES, 637 en el snapshot del gestor, 224 tests (añadidos Movistar+, 3 RSS de noticias y 55 fuentes al pipeline) |
 | 2026-12 | **Mejora SEO**: `updatedDate` real en myprojects (schema + ContentLayout → `dateModified` en articles), JSON-LD `CreativeWork` con `codeRepository`/`sameAs` para proyectos, cover real como `og:image` (fallback `/api/og`), canónico con barra final (alineado al sitemap), meta `robots`/`author`/`article:section`, sitemap sin rama `/retos/`, `Disallow: /api/` en robots.txt, frontmatter de daci-i-dalla optimizado (title 59 / description 146 chars) |
+| 2026-12 | **Post canónico Project Generator**: nuevo `myprojects/project-generator.mdx` (doc completa de `project_generator/` de test_githubActions: arquitectura, módulos, workflow, secrets, cuota Gemini compartida, CLI, resiliencia, troubleshooting); sección obsoleta de devjobs-automation-suite reescrita como resumen + link; fix 10 enlaces rotos `](/myprojects/` → `](/proyectos/` |
 
 ## Mejoras implementadas
 
@@ -116,6 +117,12 @@
 - **src/content/myprojects/daci-i-dalla.mdx**: title → 59 chars, description → 146 chars (sin truncar), `updatedDate: 2026/12/09`
 - Commits: `[seo] usar updatedDate real en la colección myprojects` … `[seo] ajustar title y description del proyecto daci-i-dalla` (6 en total)
 - Build verificado sin errores; HTML de `/proyectos/daci-i-dalla/` validado (title/description completos, canónico = sitemap, `og:image` cover webp 1200×630, JSON-LD `CreativeWork`)
+
+### 9. Post canónico Project Generator + fix enlaces rotos ✅
+- **src/content/myprojects/project-generator.mdx**: nuevo post — documentación canónica de `project_generator/` (test_githubActions): arquitectura, flujo paso a paso (preflight Telegram, inspiración, cadena AI_MODEL, validación/rescate, dedup hash+Jaccard, historial, envío), módulos, `generate-projects.yml` + `tests.yml`, secrets/vars, cuota Gemini compartida con ~11 workflows, CLI, resiliencia, 99 tests, migración desde devjobs, troubleshooting, ejemplo JSON. Sin portada (opcional en schema)
+- **src/content/myprojects/devjobs-automation-suite.mdx**: sección «Project Generator (NUEVO 24/09)» (workflow_call cross-repo, cron lunes, OPENAI/ANTHROPIC — todo obsoleto) → resumen de ~6 líneas + link a `/proyectos/project-generator`; nota «Novedad 24/09» de la arquitectura actualizada corregida; tabla stack y «guía de instalación» sin referencias viejas; `updatedDate: 2026/12/10`
+- **Enlaces rotos**: 10 enlaces `](/myprojects/` → `](/proyectos/` en 5 archivos (`devjobs-automation-suite`, `instalacion-devjobs`, `instalacion-ffmpeg`, `instalacion-tech-pulse`, `instalacion-telegram`) — no existía ruta `/myprojects/` (la colección `myprojects` se sirve en `/proyectos/`)
+- Build verificado sin errores (`npx astro build` exit 0; página `/proyectos/project-generator/` generada y en sitemap)
 
 ## Contenido
 

@@ -3,7 +3,7 @@ draft: false
 title: "Devjobs Automation Suite: Pipelines de Video, Scrapers y Generador de Proyectos"
 description: "Suite completa de automatización con Docker: pipeline de Twitch/YouTube a Telegram, scrapers de noticias, generador automático de ideas de proyectos. Todo self-hosted y sin intervención manual."
 pubDate: "2026/09/03"
-updatedDate: "2026/10/31"
+updatedDate: "2026/12/10"
 tags: ["docker", "python", "automatización", "telegram", "ia", "scraping", "pipeline", "github-actions"]
 image: "img/devjobs_automation_suite/devjobs_automation_suite_cover-1200.webp"
 repository: "https://github.com/jorbencas/devjobs"
@@ -62,7 +62,7 @@ Necesitaba **conectar todo** en pipelines automáticos. Y que las ideas de proye
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-**Novedad (24/09/2026):** Añadido el **Project Generator** — un workflow de GitHub Actions que usa `workflow_call` (nativo, **sin PAT**) para generar ideas de proyectos con IA (Gemini/OpenAI/Anthropic) o plantillas determinísticas, y enviarlas directo a un canal privado de Telegram. Cero secrets extra, cero cross-repo.
+**Project Generator:** un workflow de GitHub Actions que genera ideas de proyectos con IA (Gemini) y las envía a un canal privado de Telegram. **Ya no vive en devjobs** — se migró a [`test_githubActions`](https://github.com/jorbencas/test_githubActions) con cron propio y token nativo (cero PATs, cero cross-repo). Documentación completa en [Project Generator](/proyectos/project-generator).
 
 ---
 
@@ -70,7 +70,7 @@ Necesitaba **conectar todo** en pipelines automáticos. Y que las ideas de proye
 
 El pipeline Sendo es la cadena de tres daemons que graba un directo, lo comprime y lo publica en Telegram. No hay una cola central, ni un broker, ni una base de datos: el contrato entre servicios es **el nombre del archivo y la carpeta donde aparece**. Cada servicio vigila la salida del anterior y hace su parte.
 
-> Para el uploader como herramienta independiente (CLI, credenciales cifradas, clonado, vigilante) consulta [Telegram Ultimate Toolbox](/myprojects/telegram-ultimate-toolbox). Para todos los modos de conversión de FFmpeg, consulta [FFmpeg + yt-dlp](/myprojects/ffmpeg-yt-dlp). Aquí se explica la **integración del pipeline**, no cada herramienta por separado.
+> Para el uploader como herramienta independiente (CLI, credenciales cifradas, clonado, vigilante) consulta [Telegram Ultimate Toolbox](/proyectos/telegram-ultimate-toolbox). Para todos los modos de conversión de FFmpeg, consulta [FFmpeg + yt-dlp](/proyectos/ffmpeg-yt-dlp). Aquí se explica la **integración del pipeline**, no cada herramienta por separado.
 
 ### Esquema de flujo
 
@@ -556,105 +556,17 @@ Actualment el pipeline YouTube → Telegram **reimplementa** lògica que ja exis
 
 ---
 
-## Project Generator (NUEVO 24/09)
+## Project Generator
 
-Generador automático de ideas de proyectos que se ejecuta via GitHub Actions y te manda los resultados a Telegram.
+Generador automático de ideas de proyectos con IA: cada 4 horas un workflow de GitHub Actions genera proyectos con Gemini (nivel, scope, stack justificado), los deduplica, los guarda en un historial versionado y los envía a un canal privado de Telegram.
 
-### Qué hace
-
-- **Niveles:** Junior / Semisenior / Senior
-- **Scopes:** Miniproyecto (1-2 sem) / Proyecto (3-6 sem) / Multiproyecto (6+ sem)
-- **Lenguajes:** Python, JavaScript, TypeScript, C#, Go, Rust
-- **Tipos:** Web, API, CLI, Mobile, Desktop, Fullstack, Microservicio, Bot, IA/ML, Datos, DevOps, Testing, Seguridad
-- **Tech stack detallado:** Frameworks, libs, BD, infra, IA/ML, testing con justificación `por_que` por herramienta
-- **IA integrada:** Especifica cuándo y por qué usar IA (OpenAI, Anthropic, Gemini, local)
-- **Anti-duplicados:** Hash MD5 para no repetir proyectos
-- **Fuentes inspiración:** Tips de Telegram, tuweb.dev (scraper), plantillas determinísticas
-- **Mobile:** ✅ Flutter, React Native, MAUI — ❌ NO solo iOS nativo
-
-### Arquitectura (sin PAT — workflow_call nativo)
-
-```
-devjobs (cron lunes 9am / manual)
-    │
-    ▼ workflow_call (github.token nativo)
-generate-projects-internal.yml
-    │
-    ├── checkout devjobs (github.token)
-    ├── pip install
-    ├── python -m src.main generate --send-telegram
-    │       └── secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_REPORTS_PROYECTOS_CHANNEL_ID, GEMINI_API_KEY
-    ├── Sends to Telegram
-    ├── Commits history a devjobs (github.token)
-    ▼
-```
-
-**Ventaja clave:** **Cero GH_PAT**. Usa `github.token` nativo porque el workflow reutilizable (`workflow_call`) está en el mismo repo. Antes hacía `repository_dispatch` cross-repo y necesitaba 2 PATs. Ahora: un repo, un token nativo, listo.
-
-### Ejemplo de proyecto generado
-
-```json
-{
-  "titulo": "Sistema de Gestión de Ensayos para Bandas de Música",
-  "descripcion_corta": "App móvil + panel web para gestionar ensayos, convocatorias y asistencia",
-  "nivel": "semisenior",
-  "scope": "proyecto",
-  "tipo": ["mobile", "web", "api"],
-  "tech_stack": {
-    "lenguaje_principal": "typescript",
-    "frameworks": [
-      {"nombre": "React Native (Expo)", "por_que": "Cross-platform iOS/Android, hot reload"},
-      {"nombre": "Next.js", "por_que": "Panel web SSR, API routes, optimizado para SEO"}
-    ],
-    "librerias": [
-      {"nombre": "Zustand", "por_que": "Simple, sin boilerplate, TypeScript nativo"},
-      {"nombre": "React Query", "por_que": "Cache, sync, optimistic updates para API"}
-    ],
-    "bases_datos": [
-      {"nombre": "PostgreSQL", "por_que": "Relacional, JSONB para metadata flexible, multi-tenant nativo"}
-    ],
-    "ia_ml": [
-      {"nombre": "OpenAI Embeddings", "por_que": "Búsqueda semántica de repertorios, clustering de músicos"}
-    ],
-    "testing": [
-      {"nombre": "Jest + React Testing Library", "por_que": "Unit + integration, coverage, snapshot"}
-    ]
-  },
-  "funcionalidades_clave": [
-    "CRUD ensayos/actuaciones con repertorio",
-    "Convocatoria por cuerda/instrumento/individuo",
-    "Respuesta asistencia con estados (pendiente/confirmado/rechazado)",
-    "Notificaciones push (FCM/APNs) + email transaccional",
-    "Panel junta: calendario, lista, transporte, uniformes",
-    "App músico: agenda personal, chat interno, encuestas anónimas"
-  ],
-  "por_que_ia": "Clasificación automática de disponibilidad por patrones históricos + generación de resúmenes de actas con LLM",
-  "cliente_ia_sugerido": "openai",
-  "complejidad_estimada": "media",
-  "tiempo_estimado_semanas": 4
-}
-```
-
-### Secrets necesarios en devjobs
-
-| Secret | Valor |
-|--------|-------|
-| `TELEGRAM_BOT_TOKEN` | Copiar de test_githubActions |
-| `TELEGRAM_REPORTS_PROYECTOS_CHANNEL_ID` | `-1004497081221` |
-| `GEMINI_API_KEY` | Copiar de test_githubActions |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Opcionales |
-
-### Probar manual
-
-Actions → **[PROJECTS] Generate Projects** → Run workflow → elegir parámetros → Run
-
-El historial se guarda en `devjobs/project_generator/data/generated_projects.json`.
+**Ya no vive en devjobs.** Se migró a [`test_githubActions`](https://github.com/jorbencas/test_githubActions) con cron propio y token nativo del repo — cero PATs, cero `workflow_call` cross-repo. Aquí solo queda el resumen: la **documentación completa** (arquitectura, módulos, secrets, cuota compartida de Gemini, CLI y troubleshooting) está en el post dedicado → **[Project Generator: ideas de proyectos con IA, cada 4 horas, directas a Telegram](/proyectos/project-generator)**.
 
 ---
 
 ## Scrapers Automatizados
 
-> **Detalle técnico:** [Tech Pulse: Pipeline Automatizado de Noticias Tech con IA](/myprojects/tech-pulse-dashboard)
+> **Detalle técnico:** [Tech Pulse: Pipeline Automatizado de Noticias Tech con IA](/proyectos/tech-pulse-dashboard)
 
 ### Eixam (Película)
 
@@ -864,7 +776,7 @@ ffmpeg -c:v libx264 -crf 28 -preset fast -vf scale=-2:720
 | **InquirerPy** | Menús interactivos |
 | **Systemd** | Auto-arranque al boot |
 | **Cron** | Ejecución diaria pipeline YouTube |
-| **GitHub Actions** | CI/CD + Project Generator (workflow_call) |
+| **GitHub Actions** | CI/CD + Project Generator (ver [post dedicado](/proyectos/project-generator)) |
 
 ---
 
@@ -885,7 +797,7 @@ ffmpeg -c:v libx264 -crf 28 -preset fast -vf scale=-2:720
 
 ## Instalación
 
-¿Cómo montar todo desde cero? Consulta la [guía de instalación completa](/posts/instalacion-devjobs) — paso a paso desde credenciales hasta auto-arranque, con cada archivo, comando y caso de uso (config.json, monitor FFmpeg, backup_youtube.sh, aliases, systemd, project generator...).
+¿Cómo montar todo desde cero? Consulta la [guía de instalación completa](/posts/instalacion-devjobs) — paso a paso desde credenciales hasta auto-arranque, con cada archivo, comando y caso de uso (config.json, monitor FFmpeg, backup_youtube.sh, aliases, systemd). El Project Generator se instaló aparte en `test_githubActions`; su guía está en [Project Generator](/proyectos/project-generator).
 
 ---
 

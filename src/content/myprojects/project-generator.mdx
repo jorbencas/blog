@@ -1,0 +1,414 @@
+---
+draft: false
+title: "Project Generator: ideas de proyectos con IA, cada 4 horas, directas a Telegram"
+description: "Generador automático de ideas de proyectos de software con Gemini: preflight de Telegram, cadena de modelos con reserva, anti-duplicados por hash + Jaccard, historial commiteado y envío a un canal privado. Documentación completa del módulo project_generator de test_githubActions."
+pubDate: "2026/12/10"
+updatedDate: "2026/12/10"
+tags: ["github-actions", "python", "ia", "telegram", "automation", "scraping", "gemini"]
+repository: "https://github.com/jorbencas/test_githubActions"
+author: "Jorge Beneyto Castelló"
+---
+
+Pensar ideas de proyectos para practicar o para el portfolio es de esas tareas que parece fácil… hasta que te sientas delante del editor en blanco y pasas media hora decidiendo qué hacer. Quería que las ideas me llegaran solas, variadas, con stack justificado y sin repetir las de la semana pasada — sin que yo tuviera que buscar, filtrar ni plantearlas.
+
+**Project Generator** resuelve eso: cada 4 horas un workflow de GitHub Actions genera ideas de proyectos con IA, las valida, las deduplica contra todo lo que ya salió, las guarda en un historial versionado y las manda a un canal privado de Telegram. Yo solo abro el móvil y elijo.
+
+> **Dónde vive:** `project_generator/` dentro del repo [jorbencas/test_githubActions](https://github.com/jorbencas/test_githubActions). Workflow: `.github/workflows/generate-projects.yml`. Este post es la **documentación canónica** del módulo; el [README del repo](https://github.com/jorbencas/test_githubActions/blob/master/project_generator/README.md) es el atajo para ejecutar la CLI sin salir del clon.
+
+---
+
+## 📦 Qué genera
+
+Cada proyecto incluye mucho más que un título:
+
+| Campo | Contenido |
+|-------|-----------|
+| Identidad | Título concreto, descripción corta (máx. 200 car.) y detallada (300-500 car.) |
+| Encaje | Nivel (junior/semisenior/senior), scope (miniproyecto/proyecto/multiproyecto), tipos (web, api, cli, mobile, desktop, fullstack, microservicio, bot, ia_ml, datos, devops, testing, seguridad) |
+| Stack | Lenguaje principal (python, javascript, typescript, csharp, go, rust) + frameworks, librerías, BD, infra, IA/ML y testing — **cada herramienta con su `por_que` justificado en ese proyecto** |
+| Alcance | Funcionalidades clave, casos de uso, reglas de negocio, prerequisitos, riesgos, ideas de extensión |
+| IA | `por_que_ia` + cliente sugerido (openai/anthropic/gemini/local/none) — solo si aporta valor real |
+| Estimación | Complejidad y semanas estimadas |
+| Trazabilidad | Fuente de inspiración, fecha y `hash_unicidad` |
+
+---
+
+## 🏗️ Arquitectura
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│  GITHUB ACTIONS  ·  cron 0 */4 * * *  ·  workflow_dispatch           │
+│                                                                      │
+│  checkout master → pip install (requirements.txt) → mkdir data       │
+│         │                                                            │
+│         ▼                                                            │
+│  python -m src.main generate --count N --send-telegram               │
+│         │                                                            │
+│         ├── 1. Preflight: ¿el bot puede escribir en el canal?        │
+│         │      └─ NO → se aborta sin generar (no se queman hashes)   │
+│         ├── 2. Inspiración: tuweb.dev + tips de Telegram (opcional)  │
+│         ├── 3. Gemini (cadena AI_MODEL) → JSON de proyectos          │
+│         ├── 4. Validación Pydantic + rescorte de respuestas cortadas │
+│         ├── 5. Anti-duplicados: hash MD5 + similitud Jaccard         │
+│         ├── 6. Historial: data/generated_projects.json               │
+│         └── 7. Telegram: resumen + 1 mensaje/proyecto + JSON adjunto │
+│                                                                      │
+│  upload-artifact (90 días) → commit del historial si cambió          │
+└──────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│  CANAL PRIVADO DE TELEGRAM («reportes proyectos»)                    │
+│  📊 resumen → 📋 proyecto 1 → 📋 proyecto 2 → … → 📦 JSON           │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 🔁 Flujo paso a paso
+
+### 1. Preflight de Telegram (antes de generar nada)
+
+Antes de gastar una sola petición a Gemini, `TelegramReporter.verificar_canal()` comprueba con `get_chat()` que el bot sigue pudiendo escribir en el canal.
+
+**Por qué importa:** los proyectos generados se guardan en el historial y el workflow los commitea. Un hash que entra al historial **no se vuelve a generar nunca**. Si el canal está roto y generamos igual, esos proyectos quedan "quemados": existen pero nunca salen. Mejor abortar con un `::warning::` en Actions y no generar nada.
+
+Si el envío falla después de generar, el propio CLI te dice cómo recuperarlos:
+
+```bash
+python -m src.main send --count 3
+```
+
+### 2. Fuentes de inspiración
+
+| Fuente | Cómo entra | Control |
+|--------|------------|---------|
+| `tuweb.dev` | Scraper async (`httpx` + BeautifulSoup) que extrae ideas de proyectos de la home | `SCRAPE_TUWEB_DEV=true` (default) |
+| Tips de Telegram | BD local JSON con `TIPS_DATABASE_PATH` (opcional) | Ruta opcional en `.env` |
+| Generativa | El propio prompt de Gemini | Siempre |
+
+Estas ideas no se copian literalmente: van al prompt como **dominios y problemas de partida**. El system prompt prohíbe además clichés (gestor de tareas Kanban genérico, resumidor de textos con LLM, pinger de APIs…) y exige un usuario y un problema concretos en cada proyecto.
+
+### 3. Generación con Gemini (cadena de modelos)
+
+```bash
+AI_MODEL=gemini-2.5-flash-lite,gemini-2.5-flash,gemini-2.0-flash-lite
+```
+
+La variable admite una **lista separada por comas que se prueba en orden**. No es solo tolerancia a errores: el cupo del free tier es **por proyecto y por modelo**, así que cada modelo de la cadena es un cubo independiente. Si el primero devuelve 404 (no existe para tu key) o 429 diario (sin cuota), se pasa al siguiente.
+
+Detalles de la llamada (`ai_providers.py`):
+
+- SDK `google-genai` en **`v1beta`** — `system_instruction` solo está habilitado ahí.
+- `response_mime_type: application/json` + temperature `0.8`.
+- `GEMINI_THINKING_BUDGET=0` por defecto: el «razonamiento» se paga con el mismo presupuesto de salida y con thinking activo el JSON sale cortado. El esquema ya va entero en el prompt.
+- Presupuesto de salida pedido a `16384` y **recortado por familia** (2.5 → 32768, 2.0 → 8192) para no reventar con un 400 por pedir de más.
+- Reintentos: el 429 transitorio respeta el `RetryInfo` del servidor; el 429 **diario** no se reintenta (es inútil hasta el día siguiente).
+- `finish_reason=MAX_TOKENS` → `ResponseTruncatedError` con el texto a medias **conservado** (ver «Resiliencia»).
+
+### 4. Validación y rescorte
+
+1. Se quitan vallas ` ```json ` que el modelo pueda colar pese al MIME type.
+2. `json.loads` → si falla, `recuperar_proyectos()` recorre el texto contando llaves fuera de comillas y **salva los objetos que llegaron a cerrarse**; el último, a medias, se descarta.
+3. `validate_project_json()` rellena enums inválidos, limpia `url_docs` ("N/A", "-", "none"…), normaliza listas y **recalcula el hash en servidor** — el hash que manda la IA se ignora siempre.
+4. Cada item pasa por Pydantic (`Proyecto`); un proyecto inválido se descarta sin tumbar al resto.
+
+### 5. Anti-duplicados (`dedup.py`)
+
+Dos capas, porque el hash exacto solo cubre el caso literal:
+
+| Capa | Mecanismo | Caso que caza |
+|------|-----------|---------------|
+| Hash | MD5 de título normalizado (minúsculas, sin acentos) + lenguaje + descripción, 16 chars | Repetición exacta |
+| Similitud | Jaccard sobre tokens del título sin stopwords, umbral **0.55** | «Gestor de tareas con FastAPI» vs «Gestor de tareas FastAPI» |
+
+Se aplica contra el historial **y dentro del propio lote** (la IA puede devolver 3 casi iguales en la misma respuesta). Además:
+
+- Los últimos **100 hashes** se guardan en el historial.
+- Los **30 títulos reales** recientes van dentro del prompt — con solo hashes hexadecimales la IA no puede evitar repetir temas.
+
+### 6. Persistencia e historial
+
+`data/generated_projects.json` guarda todos los proyectos generados, los hashes y contadores. El workflow lo sube como **artefacto (90 días)** y lo **commitea a `master`** si cambió, con mensaje `[skip ci]` para no disparar la CI en bucle.
+
+### 7. Envío a Telegram
+
+1. Mensaje **resumen** con distribución (niveles, scopes, lenguajes, tipos, cuántos con IA).
+2. Un **mensaje por proyecto** con stack resumido, funcionalidades, casos de uso, IA, estimaciones y fuente — con escape Markdown para que un `_` de `scikit_learn` no rehace el mensaje entero.
+3. **JSON completo adjunto** (`proyectos_AAAAMMDD_HHMM.json`).
+4. Pausa de 0.5 s entre mensajes para no petar el rate limit.
+
+---
+
+## 📂 Estructura de módulos
+
+```
+project_generator/
+├── data/
+│   └── generated_projects.json     Historial (commiteado por el bot)
+├── src/
+│   ├── config.py                   Settings pydantic (.env / env vars)
+│   ├── models.py                   Modelos Pydantic + enums
+│   ├── prompts.py                  System prompt, user prompt, validación, rescorte
+│   ├── ai_providers.py             GeminiProvider + DeterministicProvider + errores
+│   ├── dedup.py                    Hash normalizado + Jaccard
+│   ├── scrapers.py                 tuweb.dev + tips de Telegram
+│   ├── generator.py                Orquestador del flujo
+│   ├── telegram_sender.py          Envío formateado + preflight
+│   ├── quota.py                    Sonda del límite real de cuota
+│   ├── get_channel_id.py           Helper para localizar el channel_id
+│   └── main.py                     CLI (generate|history|send|test-telegram|scrape|quota)
+├── tests/                          99 tests pytest
+├── requirements.txt                google-genai, python-telegram-bot, httpx, bs4…
+├── .env.example                    Variables documentadas
+├── SECRETS.md                      Atajo de secrets/vars de GitHub
+└── README.md                       Atajo operativo (CLI + troubleshooting)
+```
+
+---
+
+## ⚙️ GitHub Actions
+
+### `generate-projects.yml` — el workflow principal
+
+| Aspecto | Valor |
+|---------|-------|
+| Schedule | `0 */4 * * *` → 00:00, 04:00, 08:00, 12:00, 16:00, 20:00 UTC |
+| Manual | `workflow_dispatch` con inputs: `count`, `nivel`, `scope`, `lenguaje` |
+| Runner | `ubuntu-latest`, timeout 30 min, Python 3.12 con caché de pip |
+| Concurrencia | Grupo por ref con `cancel-in-progress` (no dos runs a la vez) |
+| Permisos | `contents: write` (para commitear el historial) |
+| Fallback IA | `ALLOW_DETERMINISTIC_FALLBACK=false` — en CI un fallo de Gemini **falla el job** en vez de emitir siempre las mismas plantillas fijas |
+| Salida | Artefacto `project-history` (90 días) + commit del JSON si cambió |
+
+Orden de prelación de los parámetros: input del `workflow_dispatch` → variable del repo (`vars.*`) → default del workflow.
+
+### `tests.yml` — la CI
+
+En push/PR a `master` ejecuta la suite del repo (`tests/`) y **después** la del módulo:
+
+```bash
+pip install -r requirements.txt            # raíz
+python -m pytest tests/ -v
+pip install -r project_generator/requirements.txt   # deps propias
+python -m pytest project_generator/tests/ -v        # 99 tests
+```
+
+`project_generator` tiene dependencias propias (`python-telegram-bot`, `pydantic-settings`, `lxml`…) que no están en el `requirements.txt` raíz.
+
+---
+
+## 🔌 Conexiones
+
+### Secrets (obligatorios)
+
+| Secret | Uso |
+|--------|-----|
+| `TELEGRAM_BOT_TOKEN` | Token de @BotFather. El bot debe ser **admin** del canal |
+| `TELEGRAM_REPORTS_PROYECTOS_CHANNEL_ID` | ID del canal destino (empieza por `-100`) |
+| `GEMINI_API_KEY` | Google AI Studio. Sin ella el workflow falla |
+
+### Variables (opcionales)
+
+| Variable | Default | Uso |
+|----------|---------|-----|
+| `AI_MODEL` | `gemini-2.5-flash-lite,gemini-2.5-flash,gemini-2.0-flash-lite` | Cadena de modelos en orden |
+| `PROJECTS_PER_RUN` | `3` | Proyectos por ejecución |
+| `SCRAPE_TUWEB_DEV` | `true` | Scraper de inspiración |
+
+### Externos
+
+- **API Gemini** (`generativelanguage.googleapis.com`, v1beta)
+- **Bot API de Telegram**
+- **tuweb.dev** (scraping de ideas)
+
+### ⚠️ Cuota Gemini compartida
+
+La `GEMINI_API_KEY` **no es solo de este workflow**: la consumen también ~11 workflows más del repo (`daily_content`, `movie_scrapers`, `scraper_workflow`, `scrape_all_workflow`, `send_telegram_workflow`, `translate_descriptions`, `hunt_challenges`, `filmaffinity_calendar`, `daily_saludo`, `send_email_workflow`…). Por eso:
+
+1. La cadena `AI_MODEL` suma cubos: son reservas reales, no solo nombres.
+2. Un `429` puede llegar **aunque este workflow no haya enviado ni una petición**.
+3. El comando `quota` te dice el límite real (ver más abajo).
+
+---
+
+## 🖥️ CLI
+
+```bash
+cd project_generator
+
+# Generar (con filtros opcionales)
+python -m src.main generate --count 5 --send-telegram
+python -m src.main generate --count 3 --nivel senior --scope multiproyecto --lenguaje python
+
+# Historial y estadísticas
+python -m src.main history --list 20 --stats --verbose
+
+# Reenviar lo que quedó en el historial sin salir
+python -m src.main send --count 5
+
+# Probar conexión / localizar el channel_id
+python -m src.main test-telegram
+python -m src.get_channel_id "reportes proyectos"
+
+# Probar scrapers
+python -m src.main scrape
+
+# Límite real de cuota por modelo (¡gasta 1 petición por modelo!)
+python -m src.main quota
+python -m src.main quota --modelos gemini-2.5-flash,gemini-2.0-flash
+```
+
+Flags útiles de `generate`: `--saltar-preflight` genera aunque el canal no responda (los proyectos quedan en el historial **sin enviar** — úsalo con conocimiento de causa).
+
+---
+
+## 📊 Cuota de Gemini y el comando `quota`
+
+El free tier no publica sus cifras reales y las que circulan no cuadran entre proyectos. `src/quota.py` llama a la **REST directamente** (el SDK no expone las cabeceras) y lee `x-ratelimit-*` y el cuerpo del `429`:
+
+```bash
+python -m src.main quota
+```
+
+```
+modelo                        estado             límite/día   restante
+------------------------------------------------------------------------
+gemini-2.5-flash-lite         disponible               200         173
+gemini-2.5-flash              429 sin cuota              50           0
+                             └ free_tier_daily_requests
+gemini-2.0-flash-lite         404 no existe               -           -
+```
+
+- Cada sondeo **gasta 1 petición** del cupo del modelo sondeado.
+- El cupo es por proyecto **y** por modelo → sumar modelos distintos suma capacidad.
+- Un `429` diario (`perday` / `free_tier`) lanza `QuotaExhaustedError`: el workflow emite un `::warning::`, **no se toca el historial ni se envía nada**, y el job no se pone rojo de forma permanente (la condición es del plan, no un defecto del código).
+
+---
+
+## 🛡️ Resiliencia: qué pasa cuando algo falla
+
+| Fallo | Comportamiento |
+|-------|----------------|
+| Canal de Telegram caído | Preflight aborta **antes** de generar; anotación `::warning::` en Actions |
+| Gemini 404 (modelo no disponible) | Salto al siguiente de la cadena `AI_MODEL` |
+| Gemini 429 transitorio | Reintento respetando el `RetryInfo` del servidor (máx. 3) |
+| Gemini 429 diario | `QuotaExhaustedError` → run omitido, historial intacto, warning |
+| Respuesta cortada (`MAX_TOKENS`) | Se rescatan los proyectos completos; si no queda ninguno, **reintento con 1 solo** (una petición más) |
+| JSON inválido | Reintentos del provider + `recuperar_proyectos()` + validación por item |
+| Fallback determinista | Solo con `ALLOW_DETERMINISTIC_FALLBACK=true` (local); en CI es `false` a propósito |
+| Un proyecto malo del lote | Se descarta con Pydantic; el resto del lote sigue |
+| Envío fallido tras generar | `exit(1)` + instrucciones de recuperación con `src.main send` |
+
+El `DeterministicProvider` (plantillas fijas de Python/JS/C#) existe para desarrollo local sin API key. En producción enmascararía los fallos de Gemini repitiendo siempre los mismos proyectos, por eso en el workflow está desactivado.
+
+---
+
+## 🧪 Tests
+
+**99 tests** en `project_generator/tests/`:
+
+| Archivo | Cubre |
+|---------|-------|
+| `test_dedup.py` | Hash estable, similitud Jaccard, dedup intra-lote |
+| `test_flujo_completo.py` | Orquestación de generación de punta a punta |
+| `test_respuesta_cortada.py` | Rescate de JSON truncado |
+| `test_sanitizar_respuesta.py` | Limpieza de vallas, URLs inválidas, enums |
+| `test_telegram_preflight.py` | Aborto previo si el canal no responde |
+| `test_mensajes_telegram.py` | Formateo y escape de los mensajes |
+| `test_quota.py` / `test_quota_sonda.py` | Parsing de errores de cuota y cabeceras |
+
+Se ejecutan en `tests.yml` con cada push a `master`.
+
+---
+
+## 🔄 Migración desde devjobs
+
+Este módulo nació en el repo `devjobs` y se disparaba con `repository_dispatch` cross-repo (necesitaba PATs). Hoy vive **dentro de `test_githubActions`**, se dispara con su propio cron y commitea el historial con el token nativo del repo:
+
+- **Antes:** devjobs (cron) → PAT → dispatch → workflow reutilizable en el otro repo → commit con PAT.
+- **Ahora:** un repo, un token, cero PATs, cero dependencias entre repos.
+
+Por eso los secrets documentados aquí son los de `test_githubActions`, y por eso la sección antigua de [Devjobs Automation Suite](/proyectos/devjobs-automation-suite) ahora solo enlaza a este post.
+
+---
+
+## 🐛 Troubleshooting
+
+| Problema | Solución |
+|----------|----------|
+| `Chat not found` al generar | Preflight lo detecta antes de gastar Gemini. El bot no está en el canal, perdió admin, o el secret del channel_id está mal. Diagnóstico: `python -m src.get_channel_id` |
+| Proyectos en el historial que nunca salieron | El envío se saltó. `python -m src.main send --count 3` |
+| Siempre salen los mismos proyectos | `ALLOW_DETERMINISTIC_FALLBACK=true` está enmascarando un fallo de Gemini. Ponlo a `false` |
+| `agotó el presupuesto de salida (MAX_TOKENS)` | Todos los proyectos no caben en una respuesta. Baja `PROJECTS_PER_RUN` y mantén `GEMINI_THINKING_BUDGET=0` |
+| `429` / cuota agotada | Espera al reset diario, baja `PROJECTS_PER_RUN` o añade más modelos a `AI_MODEL` |
+| IA devuelve JSON inválido | Reintenta solo (3x). Comprueba que `AI_MODEL` sean modelos 2.x válidos |
+| Duplicados constantes | Revisa `data/generated_projects.json` o sube `temperature` |
+| Rate limit de Telegram | El action ya espera 0.5 s entre mensajes; baja `PROJECTS_PER_RUN` |
+| `Could not open requirements file` | El workflow no debe combinar `working-directory: project_generator` con rutas prefijadas `project_generator/` |
+
+---
+
+## 📄 Ejemplo de salida
+
+```json
+{
+  "titulo": "Visador de partes de trabajo para fontaneros sin cobertura",
+  "descripcion_corta": "App offline para que un fontanero en sótanos registre fotos, firmas y materiales; sincroniza al salir de la cueva.",
+  "nivel": "junior",
+  "scope": "proyecto",
+  "tipo": ["mobile", "api"],
+  "tech_stack": {
+    "lenguaje_principal": "python",
+    "frameworks": [
+      {"nombre": "Kivy", "categoria": "framework", "por_que": "UI móvil multiplataforma en Python, offline-first sin toolchain Android nativa"}
+    ],
+    "bases_datos": [
+      {"nombre": "SQLite", "categoria": "db", "por_que": "Cero ops en el dispositivo, sync por lotes cuando hay red"}
+    ],
+    "testing": [
+      {"nombre": "pytest", "categoria": "testing", "por_que": "Fixtures para simular colas de sincronización y modo sin cobertura"}
+    ]
+  },
+  "funcionalidades_clave": [
+    "Registro de parte con fotos, firmas y materiales sin señal",
+    "Cola de sincronización diferida al recuperar cobertura",
+    "Aviso al office cuando un parte queda enviado"
+  ],
+  "por_que_ia": null,
+  "cliente_ia_sugerido": "none",
+  "complejidad_estimada": "media",
+  "tiempo_estimado_semanas": 3,
+  "fuente_inspiracion": "ia_generativa"
+}
+```
+
+Fíjate en el anti-cliché: no es «una app de partes de trabajo» genérica, sino **para fontaneros en sótanos sin cobertura** — usuario, problema y gancho en la primera frase, tal como exige el system prompt.
+
+---
+
+## 🚀 Ponerlo en marcha
+
+```bash
+# 1. Clonar e instalar
+cd project_generator && python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# 2. Configurar
+cp .env.example .env   # TELEGRAM_BOT_TOKEN, CHANNEL_ID, GEMINI_API_KEY
+
+# 3. Probar y generar
+python -m src.main test-telegram
+python -m src.main generate --count 3 --send-telegram
+```
+
+En GitHub: **Settings → Secrets** con los tres secrets de la tabla de arriba, y el workflow se dispara solo cada 4 horas (o manualmente desde **Actions → [PROJECTS] Generate & Send Projects**).
+
+---
+
+## 🔗 Enlaces
+
+- Repo: [jorbencas/test_githubActions](https://github.com/jorbencas/test_githubActions) — módulo en `project_generator/`
+- Workflow: `.github/workflows/generate-projects.yml`
+- Atajos en el repo: [README](https://github.com/jorbencas/test_githubActions/blob/master/project_generator/README.md) · [SECRETS.md](https://github.com/jorbencas/test_githubActions/blob/master/project_generator/SECRETS.md) · [.env.example](https://github.com/jorbencas/test_githubActions/blob/master/project_generator/.env.example)
+- Ecosistema del que forma parte: [Tech Pulse](/proyectos/tech-pulse-dashboard) · [Devjobs Automation Suite](/proyectos/devjobs-automation-suite)
