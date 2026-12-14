@@ -1,0 +1,363 @@
+---
+draft: false
+title: "Extensiones de navegador: qué son, cómo se crean y el caso de PlayCapture"
+description: "Guía práctica sobre extensiones de navegador: anatomía MV3, diferencias entre Chrome, Firefox y Safari, cómo se crea una desde cero y el caso real de PlayCapture, una extensión que descarga el vídeo que se está reproduciendo."
+pubDate: "2026/12/14"
+tags: ["extensiones", "navegador", "chrome", "firefox", "javascript", "webextensions", "guia", "playcapture"]
+author: "Jorge Beneyto Castelló"
+image: "img/extensiones_navegadores/extensiones_navegadores_cover-1200.webp"
+---
+
+# Extensiones de navegador: qué son, cómo se crean y el caso de PlayCapture
+
+Estabas viendo un vídeo en una web y pensabas: *¿y si esto lo pudiera guardar en mi carpeta de Descargas sin andar con inspectores de red?* Esa es exactamente la fricción que resuelven las **extensiones de navegador**: piezas de código que el navegador inyecta en tu flujo de navegación para observar, modificar o ampliar lo que ocurre en la pestaña.
+
+En este post explico **qué es una extensión**, **cómo funciona por navegador** (Chrome, Edge, Firefox y Safari), **cómo se crea una desde cero** y el **caso real** de este repo: [**PlayCapture**](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader), una extensión MV3 que detecta el vídeo que se está reproduciendo en cualquier web y lo descarga a tu carpeta de descargas.
+
+---
+
+## 🤔 ¿Qué vamos a conseguir?
+
+- Entender **qué es una extensión** y en qué se diferencia de una app o de un userscript.
+- Conocer la **anatomía** de una extensión moderna (Manifest V3).
+- Ver **cómo cambia** el modelo entre Chrome/Edge, Firefox y Safari.
+- Seguir el **flujo mínimo** para crear una extensión y cargarla en modo desarrollador.
+- Analizar **PlayCapture** como caso de estudio: detección de red, `<video>` en reproducción, HLS/DASH y descargas.
+
+## 🧰 Prerrequisitos
+
+- Nociones de **HTML**, **CSS** y **JavaScript** (si quieres el camino 0→100: [Guía de JavaScript: de 0 a 100](/posts/guia-0-100-javascript)).
+- Un navegador moderno (Chrome, Edge o Firefox).
+- Un editor de código y, opcionalmente, Node.js para tooling.
+- Para el caso PlayCapture: el código del repo [jorbencas/devjobs → hdfull-downloader](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader).
+
+No necesitas publicar en tiendas para empezar: el **modo desarrollador** carga una carpeta local en segundos.
+
+---
+
+## 🧩 ¿Qué es una extensión de navegador?
+
+Una **extensión** (o *browser extension*) es un paquete de archivos —típicamente `manifest.json` + JavaScript, HTML y CSS— que el navegador instala y ejecuta con permisos explícitos. A diferencia de una página web normal:
+
+| | Página web | Extensión |
+|---|---|---|
+| **Alcance** | Solo su propio origen | Puede inyectarse en otras webs (con permisos) |
+| **APIs** | Estándar del navegador | APIs extra (`storage`, `downloads`, `webRequest`…) |
+| **Vida** | Mientras esté abierta | Background persistente o de evento entre pestañas |
+| **Instalación** | URL | Tienda o carga en modo desarrollador |
+
+No es lo mismo que un **userscript** (Greasemonkey/Tampermonkey): los userscripts se ejecutan en el contexto de la página con APIs limitadas; una extensión de verdad tiene su propio proceso, popup, opciones y permisos a nivel de navegador.
+
+**Para qué sirven en la práctica:**
+
+- Bloqueadores de anuncios y rastreo (uBlock Origin, Privacy Badger)
+- Gestores de contraseñas (Bitwarden, 1Password)
+- Ahorradores de tiempo (Dark Reader, Vimium, ColorZilla)
+- Desarrollo (React DevTools, Wappalyzer)
+- Y sí: **descargadores de medios** al estilo Video DownloadHelper
+
+🔗 [MDN — What are extensions?](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/What_are_WebExtensions), [MDN — WebExtensions API](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API)
+
+---
+
+## 🏗️ Anatomía de una extensión (Manifest V3)
+
+El corazón del paquete es el **`manifest.json`**: declara nombre, versión, permisos y qué piezas se cargan. Desde 2021 el estándar dominante es **Manifest V3 (MV3)** en Chromium y Firefox.
+
+![Anatomía de una extensión MV3](/img/extensiones_navegadores/anatomia_extension.webp)
+
+### Piezas habituales
+
+| Pieza | Rol |
+|---|---|
+| **`manifest.json`** | Declaración: permisos, background, content scripts, action/popup |
+| **Service worker / event page** | Lógica central: escucha eventos de red, mensajes, storage |
+| **Content script** | JS inyectado en la página: ve el DOM, dispara eventos |
+| **Popup** | Mini-interfaz al clicar el icono de la barra |
+| **Options page** | Ajustes persistidos (`storage.sync` o `storage.local`) |
+| **Offscreen / motor** | Contexto extra para trabajo pesado (p. ej. crear blobs en Chrome) |
+
+### Permisos que suelen hacer falta
+
+- **`storage`** — guardar ajustes y estado.
+- **`downloads`** — usar el gestor de descargas del navegador.
+- **`webRequest`** — observar (o bloquear) peticiones de red. En MV3 solo *non-blocking* con `webRequest`, o `declarativeNetRequest` para modificar.
+- **`host_permissions`** (`<all_urls>` o dominios concretos) — acceder a páginas o red de esos orígenes.
+- **`tabs` / `activeTab`** — info de pestañas o acceso tras clic del usuario.
+- **`offscreen`** (solo Chromium) — documentos offscreen para DOM/blobs fuera del SW.
+
+🔗 [Chrome Developers — Manifest V3](https://developer.chrome.com/docs/extensions/develop/concepts/manifest-v3), [MDN — manifest.json reference](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json)
+
+---
+
+## 🌐 Extensiones según el navegador
+
+El **estándar WebExtensions** acerca APIs entre motores, pero **no es idéntico**. Esto es lo que importa al desarrollar multi-navegador:
+
+![Comparativa de extensiones según navegador](/img/extensiones_navegadores/navegadores_comparativa.webp)
+
+### Chrome y Edge (Chromium)
+
+Mismo motor, prácticamente el mismo ecosistema:
+
+- Background: **`service_worker`** (un solo archivo).
+- APIs: `chrome.*` (también expuestas como `browser.*` vía polyfill).
+- Documentos **offscreen** (`chrome.offscreen`) para `URL.createObjectURL`, parsing pesado, etc.
+- Publicación: [Chrome Web Store](https://chrome.google.com/webstore/devconsole) (Edge usa su propio Partner Center).
+
+### Firefox
+
+- Manifest V3 desde Firefox 115+ (con matices; conviene probar siempre).
+- Background clásico de MV3: **`background.scripts: []`** (event page). Firefox aún no es 1:1 con el `service_worker` de Chromium.
+- **No existe `chrome.offscreen`**: el ensamblaje de blobs u otro trabajo de DOM hay que hacerlo en el event page o en una página de extensión.
+- Namespace preferente: **`browser.*`** (promesas nativas). `chrome.*` suele funcionar como alias.
+- Requiere **`browser_specific_settings.gecko.id`** en el manifest.
+- Desarrollo: complemento temporal desde `about:debugging`. Publicación: [addons.mozilla.org (AMO)](https://addons.mozilla.org/).
+
+### Safari
+
+- Extensiones con **Xcode** y certificado de desarrollador Apple.
+- Existe el formato **Safari Web Extension** (compatible con el ecosistema WebExtensions), que se genera/compila desde un proyecto Xcode.
+- API parecida pero con **huecos** (permisos, algunas APIs de red, distribución vía App Store).
+- No es “cargar una carpeta” como en Chromium.
+
+### Tabla resumen
+
+| Tema | Chrome / Edge | Firefox | Safari |
+|---|---|---|---|
+| Manifest | MV3 | MV3 (115+) | Web Extension + Xcode |
+| Background | `service_worker` | `scripts[]` | Según plantilla Apple |
+| Offscreen API | Sí | No | Limitada / distinta |
+| `webRequest` | Sí (non-blocking) | Sí | Parcial |
+| Carga dev | Cargar descomprimida | Complemento temporal | Xcode / Develop menu |
+| Tienda | Chrome Web Store | AMO | App Store |
+
+🔗 [MDN — Browser compatibility data for WebExtensions](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions), [Apple — Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari_web_extensions)
+
+---
+
+## 🛠️ Cómo se crea una extensión (flujo general)
+
+El camino mínimo, igual para casi cualquier caso de uso:
+
+### 1. Esqueleto
+
+```text
+mi-extension/
+├── manifest.json
+├── background.js
+├── content.js
+├── popup/
+│   ├── popup.html
+│   ├── popup.css
+│   └── popup.js
+└── icons/
+    └── icon128.png
+```
+
+### 2. Manifest mínimo (MV3 Chromium)
+
+```json
+{
+  "manifest_version": 3,
+  "name": "Mi primera extensión",
+  "version": "1.0.0",
+  "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup/popup.html"
+  }
+}
+```
+
+### 3. Cargar en modo desarrollador
+
+**Chrome / Edge**
+
+1. Abre `chrome://extensions` (o `edge://extensions`).
+2. Activa **Modo de desarrollador**.
+3. **Cargar descomprimida** → selecciona la carpeta del proyecto.
+
+**Firefox**
+
+1. Copia tu `manifest.firefox.json` a `manifest.json` si usas manifests separados (ver caso PlayCapture).
+2. `about:debugging#/runtime/this-firefox`
+3. **Cargar complemento temporal…** → elige el `manifest.json`.
+
+### 4. Iterar
+
+- Cambia código → recarga ↻ la extensión.
+- Usa `console.log` desde el service worker y desde el content script (pestaña *Service Worker* en `chrome://extensions`).
+- Lee errores de instalación: suelen señalar `manifest` inválido o permisos de más.
+
+### 5. Cuando quieras distribuirla
+
+- Chromium: empaquetar `.zip` y subir a la Web Store (revisión de permisos).
+- Firefox: `web-ext lint` + envío a AMO ([guía de Firefox Extension Workshop](https://extensionworkshop.com/documentation/develop/)).
+- Safari: proyecto Xcode + notarización.
+
+🔗 [Chrome Developers — Get started](https://developer.chrome.com/docs/extensions/develop/get-started), [Firefox Extension Workshop — Your first extension](https://extensionworkshop.com/documentation/develop/getting-started/)
+
+---
+
+## 📦 Caso real: PlayCapture
+
+### El problema de partida
+
+Originalmente en este repo había un **descargador HDFull** en Python (DrissionPage + Docker + noVNC): scrapear el reproductor, pasar reCAPTCHA y bajar el archivo. Frágil, atado a un dominio y pesado de mantener.
+
+La pregunta fue otra: *¿y si el propio navegador ya sabe qué se está reproduciendo?* Eso es lo que hace **Video DownloadHelper** y lo que replanteamos como extensión genérica:
+
+> **PlayCapture** detecta el vídeo en reproducción en **cualquier web** y lo guarda en la **carpeta de descargas del navegador**. Sin selectores por sitio, sin claves de API, sin Python.
+
+Repo: [hdfull-downloader en GitHub](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader)
+
+### Arquitectura
+
+![Flujo de PlayCapture](/img/extensiones_navegadores/flujo_playcapture.webp)
+
+| Componente | Qué hace en PlayCapture |
+|---|---|
+| `background.js` | `webRequest` clasifica peticiones (m3u8, mpd, mp4, vtt, chunks); estado por pestaña en `storage.session`; orquesta descargas |
+| `content.js` | Rastrea `<video>` en **todos los frames**, envía cuál se reproduce y si está en pausa |
+| `assemble.js` | Ensambla HLS / DASH / MSE en un `Blob` descargable |
+| `offscreen.html` | Motor de blobs en Chromium (`chrome.offscreen`) |
+| `popup/` | UI: «▶ Reproduciendo», streams, subtítulos, progreso |
+| `options/` | Prefijo de nombre, subcarpeta, auto-descarga al pausar |
+| `manifest.json` / `manifest.firefox.json` | Dos manifests: Chromium (SW + offscreen) vs Firefox (scripts + gecko id) |
+
+### Detección: red + `<video>`
+
+**1. Tráfico de red (`chrome.webRequest`)**
+
+```javascript
+chrome.webRequest.onBeforeRequest.addListener(
+  (details) => {
+    if (details.type === "main_frame") {
+      clearState(details.tabId); // navega → limpia estado
+      return;
+    }
+    const kind = classifyUrl(details.url); // manifest | file | segment | subtitle
+    if (kind) addItem(details.tabId, { url: details.url, kind, /* … */ });
+  },
+  { urls: ["<all_urls>"] }
+);
+```
+
+Con las cabeceras (`onHeadersReceived`) se completa `Content-Type` y `Content-Length`: sin extensión en la URL, un chunk pequeño suele ser **segmento**; ≥ 5 MB, **archivo**.
+
+**2. Vídeo en reproducción (`content.js`)**
+
+El script corre en `all_frames: true` (si el player vive en un iframe, también se ve). Prioriza el `<video>` **más grande que no esté en pausa** y notifica al service worker con resolución y estado.
+
+**3. Descarga**
+
+- **Archivo directo** → `chrome.downloads.download(url)` (usa las cookies del sitio, como un enlace normal).
+- **HLS (`.m3u8`)** → master → mejor variante → segmentos (con `#EXT-X-MAP`, BYTERANGE, AES-128) → concatena TS o fMP4.
+- **DASH (`.mpd`)** → `SegmentList` o `SegmentTemplate` (`$Number$`, `$Time$`, timeline).
+- **MSE sin manifiesto** (p. ej. YouTube `videoplayback`) → agrupa fragmentos por `itag` y concatena por rango `bytes=`.
+
+### El matiz MV3: `URL.createObjectURL` en el service worker
+
+En Chrome, el **service worker no puede** crear object URLs de blobs. Por eso existe el documento **offscreen** (`reason: "BLOBS"`): ensambla ahí y devuelve la URL al SW para `chrome.downloads.download`.
+
+Firefox **no tiene esa API**. Solución en PlayCapture:
+
+1. Si `assemble.js` está cargado en el **event page** y hay `URL.createObjectURL` → ensambla **directo**.
+2. Si hay `chrome.offscreen` (Chromium) → usa el **offscreen**.
+3. Fallback → pestaña oculta con `offscreen.html`.
+
+```text
+¿Puedo ensamblar aquí?  ──sí──►  directo (Firefox event page)
+        │ no
+        ▼
+¿Existe chrome.offscreen? ──sí─►  documento offscreen (Chrome/Edge)
+        │ no
+        ▼
+pestaña oculta offscreen.html   (fallback)
+```
+
+### Instalar PlayCapture
+
+**Chrome / Edge**
+
+1. `chrome://extensions` → modo desarrollador → **Cargar descomprimida** → carpeta `hdfull-downloader/`.
+2. Reproduce un vídeo 2–5 s, abre el popup → **Descargar este vídeo**.
+
+**Firefox**
+
+```bash
+rm -rf /tmp/playcapture-ff && mkdir -p /tmp/playcapture-ff
+cp -r hdfull-downloader/. /tmp/playcapture-ff/
+cp /tmp/playcapture-ff/manifest.firefox.json /tmp/playcapture-ff/manifest.json
+```
+
+Luego `about:debugging` → **Cargar complemento temporal…** → `/tmp/playcapture-ff/manifest.json`.
+
+Detalles, limitaciones y troubleshooting: [README de PlayCapture](https://github.com/jorbencas/devjobs/blob/master/hdfull-downloader/README.md).
+
+---
+
+## 🔴 Limitaciones (las que nadie te cuenta al principio)
+
+| Límite | Por qué |
+|---|---|
+| **DRM** (Widevine, FairPlay) | El navegador entrega contenido descifrado solo al player; una extensión no recibe la clave |
+| **Directos en vivo** | HLS sin `#EXT-X-ENDLIST` / DASH `dynamic` no “terminan” |
+| **YouTube MSE puro** | Sin `.m3u8` accesible hace falta heurística (como la agrupación de `videoplayback` de PlayCapture) |
+| **Permisos amplios** | `<all_urls>` + `webRequest` asusta en revisión de tiendas; documenta el *porqué* |
+| **Multinavegador real** | Dos manifests y dos modelos de background; Safari es otro proyecto |
+
+Esto no es un defecto de tu extensión: son **límites del modelo de seguridad** del navegador.
+
+---
+
+## ✅ Checklist antes de publicar
+
+- [ ] `manifest.json` válido en cada navegador objetivo
+- [ ] Permisos mínimos imprescindibles (nada de “por si acaso”)
+- [ ] Icons PNG 16 / 48 / 128
+- [ ] Popup y options sin errores en consola
+- [ ] Limpieza de estado al navegar / cerrar pestaña
+- [ ] Manejo de errores legibles en la UI (no solo `console.error`)
+- [ ] `web-ext lint` para Firefox
+- [ ] Política de privacidad si la tienda la exige
+- [ ] Screenshots y descripción claros para la Web Store / AMO
+
+---
+
+## 📚 Recursos externos
+
+- [MDN — WebExtensions](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions) — referencia multi-navegador
+- [MDN — What are WebExtensions?](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/What_are_WebExtensions)
+- [Chrome Developers — Extension docs](https://developer.chrome.com/docs/extensions)
+- [Chrome Developers — Manifest V3](https://developer.chrome.com/docs/extensions/develop/concepts/manifest-v3)
+- [Firefox Extension Workshop](https://extensionworkshop.com/) — guías AMO, lint, publicación
+- [Apple — Safari Web Extensions](https://developer.apple.com/documentation/safariservices/safari_web_extensions)
+- [Video DownloadHelper](https://www.downloadhelper.net/) — referencia de producto en este nicho
+- [web-ext CLI](https://extensionworkshop.com/documentation/develop/web-ext-command-reference/) — tooling Firefox
+
+---
+
+## 🔗 Del blog
+
+- [Guía de JavaScript: de 0 a 100](/posts/guia-0-100-javascript) — base para leer el código de cualquier extensión
+- [HTML5 y DOM2: estándares que cambiaron la web](/posts/entradas_html5_y_dom2) — el DOM que ven los content scripts
+- [Instalación del Pipeline Sendo](/posts/instalacion-devjobs) — otro caso de automatización del mismo repo
+- [Guía de Astro: de 0 a 100](/posts/guia-0-100-astro) — si algún día montas docs o landing para tu extensión
+
+---
+
+## 🧭 Resumen
+
+Una extensión es **tu código corriendo dentro del navegador**, con permisos declarados y piezas bien separadas: manifest, background, content scripts, popup. En Chromium todo gira en torno al `service_worker` y (si hace falta) documentos offscreen; en Firefox el event page y `scripts[]`; en Safari el mundo Xcode. El estándar WebExtensions te acerca, pero **no te ahorra probar en cada motor**.
+
+**PlayCapture** es un ejemplo completo de ese recorrido: de un scraper Python atado a HDFull a una extensión MV3 que observa la red, sabe qué `<video>` se está reproduciendo, ensambla HLS/DASH/MSE y usa el gestor de descargas del propio navegador — con doble manifest para Chrome y Firefox.
+
+Si te animas a crear la tuya, empieza por el modo desarrollador, un `manifest` de 20 líneas y un content script que haga `console.log(document.title)`. El resto es iterar.
+
+---
+
+*¿Te ha resultado útil? El código de PlayCapture vive en [jorbencas/devjobs](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader). Cualquier mejora, issue o PR es bienvenida.*
