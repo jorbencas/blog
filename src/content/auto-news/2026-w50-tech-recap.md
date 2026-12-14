@@ -3,7 +3,7 @@ title: "Weekly Tech Recap W50"
 description: "¿Aún intentando procesar que el año se nos escapa entre despliegues de último minuto y parches de viernes? Con la resaca del frío de diciembre pegando"
 pubDate: "2026-12-12"
 author: "Jorge Beneyto Castelló"
-image: "public/img/arquitectura_web.webp"
+image: "img/2026_w50_tech_recap/2026_w50_tech_recap_cover-1200.webp"
 tags: ["tech", "weekly-recap", "hashicorp", "terraform", "rust", "discord", "nvidia", "ciberseguridad", "bleepingcomputer", "theverge"]
 slug: "2026-w50-tech-recap"
 draft: true
