@@ -3,6 +3,7 @@ draft: false
 title: "Extensiones de navegador: qué son, cómo se crean y el caso de PlayCapture"
 description: "Guía práctica sobre extensiones de navegador: anatomía MV3, diferencias entre Chrome, Firefox y Safari, cómo se crea una desde cero y el caso real de PlayCapture, una extensión que descarga el vídeo que se está reproduciendo."
 pubDate: "2026/12/14"
+updatedDate: "2026/12/16"
 tags: ["extensiones", "navegador", "chrome", "firefox", "javascript", "webextensions", "guia", "playcapture"]
 author: "Jorge Beneyto Castelló"
 image: "img/extensiones_navegadores_playcapture/extensiones_navegadores_playcapture_cover-1200.webp"
@@ -14,7 +15,7 @@ import ResponsiveImage from "@components/ResponsiveImage.astro";
 
 Estabas viendo un vídeo en una web y pensabas: *¿y si esto lo pudiera guardar en mi carpeta de Descargas sin andar con inspectores de red?* Esa es exactamente la fricción que resuelven las **extensiones de navegador**: piezas de código que el navegador inyecta en tu flujo de navegación para observar, modificar o ampliar lo que ocurre en la pestaña.
 
-En este post explico **qué es una extensión**, **cómo funciona por navegador** (Chrome, Edge, Firefox y Safari), **cómo se crea una desde cero** y el **caso real** de este repo: [**PlayCapture**](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader), una extensión MV3 que detecta el vídeo que se está reproduciendo en cualquier web y lo descarga a tu carpeta de descargas.
+En este post explico **qué es una extensión**, **cómo funciona por navegador** (Chrome, Edge, Firefox y Safari), **cómo se crea una desde cero** y el **caso real** de este repo: [**PlayCapture**](https://github.com/jorbencas/playcapture), una extensión MV3 que detecta el vídeo que se está reproduciendo en cualquier web y lo descarga a tu carpeta de descargas.
 
 ---
 
@@ -31,7 +32,7 @@ En este post explico **qué es una extensión**, **cómo funciona por navegador*
 - Nociones de **HTML**, **CSS** y **JavaScript** (si quieres el camino 0→100: [Guía de JavaScript: de 0 a 100](/posts/guia-0-100-javascript)).
 - Un navegador moderno (Chrome, Edge o Firefox).
 - Un editor de código y, opcionalmente, Node.js para tooling.
-- Para el caso PlayCapture: el código del repo [jorbencas/devjobs → hdfull-downloader](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader).
+- Para el caso PlayCapture: el código del repo [jorbencas/playcapture](https://github.com/jorbencas/playcapture) (`git clone https://github.com/jorbencas/playcapture.git`).
 
 No necesitas publicar en tiendas para empezar: el **modo desarrollador** carga una carpeta local en segundos.
 
@@ -208,13 +209,13 @@ mi-extension/
 
 ### El problema de partida
 
-Originalmente en este repo había un **descargador HDFull** en Python (DrissionPage + Docker + noVNC): scrapear el reproductor, pasar reCAPTCHA y bajar el archivo. Frágil, atado a un dominio y pesado de mantener.
+Originalmente en el monorepo **devjobs** había un **descargador HDFull** en Python (DrissionPage + Docker + noVNC): scrapear el reproductor, pasar reCAPTCHA y bajar el archivo. Frágil, atado a un dominio y pesado de mantener.
 
 La pregunta fue otra: *¿y si el propio navegador ya sabe qué se está reproduciendo?* Eso es lo que hace **Video DownloadHelper** y lo que replanteamos como extensión genérica:
 
 > **PlayCapture** detecta el vídeo en reproducción en **cualquier web** y lo guarda en la **carpeta de descargas del navegador**. Sin selectores por sitio, sin claves de API, sin Python.
 
-Repo: [hdfull-downloader en GitHub](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader)
+Repo: [jorbencas/playcapture en GitHub](https://github.com/jorbencas/playcapture) — migrado fuera de `devjobs` para tener su propio ciclo de versiones.
 
 ### Arquitectura
 
@@ -283,22 +284,29 @@ pestaña oculta offscreen.html   (fallback)
 
 ### Instalar PlayCapture
 
+```bash
+git clone https://github.com/jorbencas/playcapture.git
+cd playcapture
+```
+
+Los ficheros de la extensión están en la **raíz** del repo (`manifest.json`, `background.js`, `popup/`…).
+
 **Chrome / Edge**
 
-1. `chrome://extensions` → modo desarrollador → **Cargar descomprimida** → carpeta `hdfull-downloader/`.
+1. `chrome://extensions` → modo desarrollador → **Cargar descomprimida** → la carpeta `playcapture/` (la clonada).
 2. Reproduce un vídeo 2–5 s, abre el popup → **Descargar este vídeo**.
 
 **Firefox**
 
 ```bash
 rm -rf /tmp/playcapture-ff && mkdir -p /tmp/playcapture-ff
-cp -r hdfull-downloader/. /tmp/playcapture-ff/
+cp -r . /tmp/playcapture-ff/
 cp /tmp/playcapture-ff/manifest.firefox.json /tmp/playcapture-ff/manifest.json
 ```
 
 Luego `about:debugging` → **Cargar complemento temporal…** → `/tmp/playcapture-ff/manifest.json`.
 
-Detalles, limitaciones y troubleshooting: [README de PlayCapture](https://github.com/jorbencas/devjobs/blob/master/hdfull-downloader/README.md).
+Detalles, limitaciones y troubleshooting: [README de PlayCapture](https://github.com/jorbencas/playcapture/blob/main/README.md).
 
 ---
 
@@ -347,7 +355,7 @@ Esto no es un defecto de tu extensión: son **límites del modelo de seguridad**
 
 - [Guía de JavaScript: de 0 a 100](/posts/guia-0-100-javascript) — base para leer el código de cualquier extensión
 - [HTML5 y DOM2: estándares que cambiaron la web](/posts/entradas_html5_y_dom2) — el DOM que ven los content scripts
-- [Instalación del Pipeline Sendo](/posts/instalacion-devjobs) — otro caso de automatización del mismo repo
+- [Instalación del Pipeline Sendo](/posts/instalacion-devjobs) — automatización de la que salió el scraper original de HDFull
 - [Guía de Astro: de 0 a 100](/posts/guia-0-100-astro) — si algún día montas docs o landing para tu extensión
 
 ---
@@ -362,4 +370,4 @@ Si te animas a crear la tuya, empieza por el modo desarrollador, un `manifest` d
 
 ---
 
-*¿Te ha resultado útil? El código de PlayCapture vive en [jorbencas/devjobs](https://github.com/jorbencas/devjobs/tree/master/hdfull-downloader). Cualquier mejora, issue o PR es bienvenida.*
+*¿Te ha resultado útil? El código de PlayCapture vive en [jorbencas/playcapture](https://github.com/jorbencas/playcapture). Cualquier mejora, issue o PR es bienvenida.*
