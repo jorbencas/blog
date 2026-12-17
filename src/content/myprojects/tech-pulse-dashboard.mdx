@@ -3,7 +3,7 @@ draft: false
 title: "Tech Pulse: Pipeline Automatizado de Noticias Tech con IA"
 description: "Pipeline automatizado que monitoriza 628 fuentes tech (YouTube, RSS, GitHub Topics, Product Hunt), genera resúmenes con IA, filtra por categoría y distribuye por Telegram (noticias cada 30 min + estrenos al topic «report img»), email newsletter + tips + herramientas IA, con web de gestor de fuentes desplegada en Surge."
 pubDate: "2026/06/25"
-updatedDate: "2026/11/06"
+updatedDate: "2026/12/17"
 tags: ['python', 'ia', 'web-scraping', 'devops', 'automation', 'github-actions', 'rss']
 image: "img/tech_pulse_dashboard/tech_pulse_dashboard_cover-1200.webp"
 repository: "https://github.com/jorbencas/test_githubActions"
@@ -290,7 +290,34 @@ Junto con la reescritura de la web se amplió y formateó la distribución por T
 
 ---
 
-## 7. AI Agent Skills
+## 7. Tres reports de Telegram: cómo `tipo` enruta cada fuente
+
+Cada entrada de `FUENTES` puede llevar un campo `tipo`. Ese campo decide **qué scraper la procesa** y **en qué report de Telegram acaba**:
+
+| `tipo` | Scraper | Report Telegram | Cadencia |
+|---|---|---|---|
+| `noticia` (o sin `tipo`) | `scrape_news.py` | **report tech** (`send_telegram.py`) | cada 30 min |
+| `herramienta` | `scrape_tools.py` | **Report herramientas** (`ai_tools_generator.py`) | cada 3 h |
+| — (no sale de `FUENTES`) | — | **report tips** (`tips_generator.py`) | cada 3 h |
+
+### Mecanismo en código
+
+- `scrape_news.py` **excluye** `tipo == "herramienta"` → solo noticias → `noticias_historico.json` → `send_telegram.py` → topic **report tech**.
+- `scrape_tools.py` **solo incluye** `tipo == "herramienta"` → `herramientas.json` → `ai_tools_generator.py` → topic **Report herramientas** (además lee `ai_tools_pool.json`, cursos y candidatos; no lee `FUENTES` directamente).
+- `tips_generator.py` **no lee `FUENTES`** → se alimenta de `concepts_database` + `antipatterns_database.json` + pool → topic **report tips**.
+- `check_disponibilidad.py` solo comprueba fuentes **no** herramienta.
+
+### Qué va en cada tipo
+
+- **`noticia`**: blogs de ingeniería (Eugene Yan, Chip Huyen, Hamel, Ruder…), research (Distill, fast.ai, arXiv), newsletters (The Rundown, Interconnects…) y blogs de tools (OpenAI, LangChain.com, Weaviate…).
+- **`herramienta`**: cursos (HF Learn, DeepLearning, fast.ai Course, Coursera…), apps/docs (LM Studio Web, AutoGen, CrewAI…) y awesome lists.
+- **sin `tipo` / default**: el resto de fuentes (YouTube, RSS genéricos, GitHub Topics…) → también report tech.
+
+Workflows implicados: `scrape_all_workflow.yml` (hourly, light/standard), `send_telegram_workflow.yml` (:00/:30), `daily_content.yml` (tips + ai_tools cada 3 h) y `daily_resources.yml` (scrape_tools).
+
+---
+
+## 8. AI Agent Skills
 
 Módulo de scraping de habilidades de agentes IA desde múltiples fuentes. Las skills se utilizan para enriquecer las respuestas del bot de Telegram con conocimiento específico sobre agentes IA.
 
@@ -337,7 +364,7 @@ El scraper consulta las siguientes fuentes en orden:
 3. **GitHub Search** — Consultas: `agent-skills SKILL.md`, `claude-skills SKILL.md`, `opencode-skills`, `ai-agent-skills`
 4. **mattpocock/skills** — Explora los directorios `skills/engineering/`, `skills/productivity/` y `skills/misc/`, y lee el archivo `SKILL.md` de cada skill
 
-## 8. Conclusiones
+## 9. Conclusiones
 
 Tech Pulse es el motor de contenido automatizado detrás de las secciones de noticias del blog: scraping de más de 620 fuentes, resúmenes con IA, newsletter diaria, notificaciones de noticias cada 30 minutos y estrenos de series y películas cada 15 minutos. La web es un gestor de fuentes minimalista desplegado en Surge, con actualización automática en cada push.
 
