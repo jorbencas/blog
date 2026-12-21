@@ -3,7 +3,7 @@ draft: false
 title: "Mecano: El Entrenador de Mecanografía Definitivo para Desarrolladores"
 description: "Entrenador de mecanografía para desarrolladores: 100 niveles, 15 minijuegos, 4 idiomas, multijugador en tiempo real, foro comunitario y más de 50 componentes. React + TypeScript + Express + PostgreSQL + Docker."
 pubDate: "2026/05/20"
-updatedDate: "2026/07/28"
+updatedDate: "2026/12/21"
 tags: ['web', 'react', 'desarrollo', 'tech', 'frontend', 'Javascript', 'docker', 'postgresql']
 image: "img/mi_primer_proyecto/mi_primer_proyecto_cover-1200.webp"
 repository: "https://github.com/jorbencas/mecano_prueba_web"
@@ -79,7 +79,7 @@ La aplicación sigue un árbol de componentes bien definido: `App.tsx` envuelve 
 
 ### Flujo de Juego (Ejemplo: Levels)
 
-Cuando un usuario juega un nivel de Practice, el flujo es: `Levels.tsx` → `GameModeLayout` que renderiza el sidebar (`MenuLevels` con la lista de niveles) y el contenido principal (título, info card con métricas, área de escritura `TypingArea`, teclado virtual `Keyboard` y guía de manos `Hands`). Al completar el nivel, aparece el modal `Stats` con WPM, precisión, errores y botones para repetir o avanzar. El progreso se guarda en la base de datos si el usuario está logueado.
+Cuando un usuario juega un nivel de Practice, el flujo es: `Levels.tsx` → `GameModeLayout` que renderiza el sidebar (`MenuLevels` con la lista de niveles) y el contenido principal (título, info card con métricas, área de escritura `TypingArea`, teclado virtual `Keyboard` y guía de manos `Hands`). Al completar el nivel, aparece el modal `Stats` con WPM, precisión, errores y botones para repetir o avanzar. El progreso se guarda en la base de datos si el usuario está logueado, y al cerrar el modal el sidebar se refresca automáticamente para mostrar el nivel completado, sus estrellas y el desbloqueo del siguiente sin necesidad de recargar la página.
 
 ### Flujo de Autenticación
 
@@ -500,7 +500,7 @@ Se implementó logging estructurado con **Pino** en `app.js`, `index.js`, `db.js
 
 ### Docker / CI
 
-Node 20 como runtime base, `npm ci` para instalación reproducible, usuario no-root (`appuser`) por seguridad, y `HEALTHCHECK` para monitoreo. GitHub Actions v4 ejecuta Playwright E2E tests. Docker usa arquitectura multi-servicio: frontend (nginx:alpine), backend (node:20-alpine) y base de datos (PostgreSQL 16). El `.env` es externo: los secretos no se copian al image y se inyectan por docker-compose en runtime. Los Dockerfiles usan `COPY` explícitos (sin `COPY . .`) para mejor cache de capas y prevención de fugas de secretos.
+Node 20 como runtime base, `npm ci` para instalación reproducible, usuario no-root (`appuser`) por seguridad, y `HEALTHCHECK` para monitoreo. GitHub Actions v4 ejecuta Playwright E2E tests. Docker usa arquitectura multi-servicio: frontend (nginx:alpine), backend (node:20-alpine) y base de datos (PostgreSQL 16). El `.env` es externo: los secretos no se copian al image y se inyectan por docker compose en runtime. Los Dockerfiles usan `COPY` explícitos (sin `COPY . .`) para mejor cache de capas y prevención de fugas de secretos.
 
 ## 5. Puesta en Marcha Local (Running the App)
 
@@ -518,10 +518,10 @@ cp .env.example .env
 # Configurar los secretos obligatorios en el .env (PostgreSQL y config de Google OAuth)
 
 # Levantar los 3 servicios (frontend + backend + PostgreSQL)
-docker-compose up --build
+docker compose up -d --build
 ```
 
-La aplicación estará disponible en `http://localhost`. El volumen `pgdata` persiste los datos entre reinicios — `docker-compose down` NO borra la base de datos, solo `docker-compose down -v`.
+La aplicación estará disponible en `http://localhost`. El volumen `pgdata` persiste los datos entre reinicios — `docker compose down` NO borra la base de datos, solo `docker compose down -v`.
 
 ### Desarrollo Local (sin Docker)
 
@@ -533,28 +533,33 @@ npm run server       # Backend en :3001
 
 ### 🐳 Despliegue con Docker
 
-La arquitectura Docker usa 3 servicios aislados. El frontend corre sobre nginx:alpine en el puerto 80, sirviendo el build estático de React y haciendo proxy de `/api` y `/ws` al backend. El backend corre sobre node:20-alpine en el puerto 3001 (interno, no expuesto directamente). La base de datos es PostgreSQL 16 con un volumen persistente `pgdata` para no perder datos entre reinicios.
+La arquitectura Docker usa 3 servicios aislados. El frontend corre sobre nginx:alpine en el puerto 80, sirviendo el build estático de React (compilado con un build multi-stage **dentro** de Docker: `node:20-alpine` ejecuta `npm ci && npm run build` y la capa final es nginx) y haciendo proxy de `/api`, `/socket.io` y `/ws` al backend. El backend corre sobre node:20-alpine en el puerto 3001, expuesto también en el host para pruebas directas (`/health`, API sin pasar por nginx). La base de datos es PostgreSQL 16 con un volumen persistente `pgdata` para no perder datos entre reinicios.
 
-Las variables de entorno se configuran en un archivo `.env` en la raíz (no se copia al image Docker por seguridad). El `DATABASE_URL` se genera automáticamente a partir de las credenciales de PostgreSQL. Los secretos se inyectan por docker-compose en runtime, nunca en tiempo de build.
+Las variables de entorno se configuran en un archivo `.env` en la raíz (no se copia al image Docker por seguridad). El `DATABASE_URL` se genera automáticamente a partir de las credenciales de PostgreSQL. Los secretos se inyectan por docker compose en runtime, nunca en tiempo de build.
 
 ```bash
 # Levantar todo (frontend + backend + PostgreSQL)
-docker-compose up --build
+docker compose up -d --build
+
+# Levantar un servicio por separado (compose arranca sus dependencias)
+docker compose up -d db              # Solo PostgreSQL
+docker compose up -d backend         # Backend + PostgreSQL
+docker compose up -d --build frontend  # Reconstruir y arrancar solo el frontend
 
 # Detener
-docker-compose down
+docker compose down
 
 # Detener y eliminar volumen de datos
-docker-compose down -v
+docker compose down -v
 
 # Ver logs
-docker-compose logs -f backend
-docker-compose logs -f db
+docker compose logs -f backend
+docker compose logs -f db
 ```
 
 La aplicación estará disponible en `http://localhost`.
 
-> **Importante**: `docker-compose down` **NO borra los datos**. El volumen `pgdata` persiste entre paradas y arranques. Solo `docker-compose down -v` elimina la base de datos. Tus usuarios, partidas, logros, etc. se mantienen mientras no uses `-v`.
+> **Importante**: `docker compose down` **NO borra los datos**. El volumen `pgdata` persiste entre paradas y arranques. Solo `docker compose down -v` elimina la base de datos. Tus usuarios, partidas, logros, etc. se mantienen mientras no uses `-v`.
 
 ### Backup y Restore de Base de Datos
 
@@ -562,35 +567,37 @@ Los dumps se guardan en `docker/data/` y se persisten entre reinicios. Hay scrip
 
 ```bash
 # Crear dump de la base de datos
-docker-compose exec db /scripts/db-dump.sh
+docker compose exec db /scripts/db-dump.sh
 
 # Crear dump con nombre personalizado
-docker-compose exec db /scripts/db-dump.sh /data/mi_backup.sql
+docker compose exec db /scripts/db-dump.sh /data/mi_backup.sql
 
 # Listar dumps disponibles
 ls docker/data/*.sql
 
 # Restaurar desde el último dump
-docker-compose exec db /scripts/db-restore.sh
+docker compose exec db /scripts/db-restore.sh
 
 # Restaurar desde un dump específico
-docker-compose exec db /scripts/db-restore.sh /data/mi_backup.sql
+docker compose exec db /scripts/db-restore.sh /data/mi_backup.sql
 ```
 
 ### Comandos Docker Útiles
 
 | Acción | Comando |
 | :--- | :--- |
-| Levantar y compilar | `docker-compose up --build` |
-| Detener aplicación | `docker-compose down` |
-| Detener + eliminar datos | `docker-compose down -v` |
-| Ver logs de un servicio | `docker-compose logs -f [servicio]` |
-| Reconstruir un servicio | `docker-compose up -d --build [servicio]` |
-| Entrar al contenedor del backend | `docker-compose exec backend sh` |
-| Entrar al contenedor de la DB | `docker-compose exec db psql -U mecano` |
-| Entrar al contenedor del frontend | `docker-compose exec frontend sh` |
-| Ver contenedores en ejecución | `docker-compose ps` |
-| Ver todos los contenedores | `docker-compose ps -a` |
+| Levantar y compilar | `docker compose up -d --build` |
+| Arrancar un servicio (arrastra dependencias) | `docker compose up -d [db\|backend\|frontend]` |
+| Parar un servicio sin eliminarlo | `docker compose stop [servicio]` |
+| Detener aplicación | `docker compose down` |
+| Detener + eliminar datos | `docker compose down -v` |
+| Ver logs de un servicio | `docker compose logs -f [servicio]` |
+| Reconstruir un servicio | `docker compose up -d --build [servicio]` |
+| Entrar al contenedor del backend | `docker compose exec backend sh` |
+| Entrar al contenedor de la DB | `docker compose exec db psql -U mecano` |
+| Entrar al contenedor del frontend | `docker compose exec frontend sh` |
+| Ver contenedores en ejecución | `docker compose ps` |
+| Ver todos los contenedores | `docker compose ps -a` |
 | Limpiar imágenes sin usar | `docker image prune -f` |
 
 ### 🛠️ Desarrollo Tradicional
@@ -684,7 +691,7 @@ El backend fue reforzado con medidas de seguridad a nivel enterprise:
 
 ### 🐳 Docker y DevOps
 
-- **Build Optimizado:** `npm run build` previo al Docker build para incluir el build de React en la imagen nginx.
+- **Build Optimizado:** El build de React ocurre **dentro de Docker** con un Dockerfile multi-stage (`node:20-alpine` ejecuta `npm ci && npm run build`, la capa final es `nginx:alpine`): no hace falta Node en el host y las capas se cachean por capas.
 - **Concurrently:** `npm run dev:all` ejecuta frontend + backend en paralelo.
 - **Shell Scripts:** Backup (`db-dump.sh`) y restore (`db-restore.sh`) automatizados con timestamps.
 - **Health Checks:** Backend con `wget --spider` cada 30s. DB con `pg_isready` cada 10s.
@@ -754,3 +761,39 @@ users → user_sessions, activity_logs, practice_stats, level_progress,
 | Logros desbloqueables | 10 |
 | Niveles del currículo | 100 |
 | Contenedores Docker | 3 (frontend/backend/db) |
+
+---
+
+## 🔄 Actualización: Diciembre 2026 — Stack Docker productivo y fixes de progreso
+
+### 🐳 Docker: build multi-stage y backend expuesto
+
+El flujo de build cambió de raíz: antes hacía falta ejecutar `npm run build` en el host para que la imagen de nginx incluyera el bundle; ahora el build de React ocurre **dentro de Docker** con un Dockerfile multi-stage (`node:20-alpine` ejecuta `npm ci && npm run build` y la capa final es `nginx:alpine`). No se necesita Node instalado localmente y las capas se reutilizan entre builds.
+
+El backend pasó a estar **expuesto en el puerto 3001** del host para pruebas directas (`/health`, API sin pasar por nginx), además del proxy interno. Con nginx delante se corrigió el middleware `trust proxy` para que `express-rate-limit` no explote con `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR`. Se añadió `jti` (UUID criptográfico) a los JWT para identificar cada sesión de forma única, tanto en login local como en Google OAuth, y los scripts de backup/restore se normalizaron de CRLF a LF.
+
+### 🧰 Alias `mc_*` y cheatsheet de comandos
+
+El proyecto expone un set de alias instalables con `bash servicios/instalar_aliases.sh`:
+
+```bash
+mc_up            # docker compose up -d --build (todo el stack)
+mc_up backend    # arrancar UN servicio (arrastra sus dependencias)
+mc_rebuild       # rebuild + force-recreate tras cambios de código
+mc_down          # parar (sin borrar datos; con -v borra la BD)
+mc_psql          # consola PostgreSQL · mc_dump / mc_restore  # backup/restore
+mc_test          # curl de :80, :3001/health y /api
+mc_help          # lista de alias · mc_diag  # diagnóstico de Docker
+```
+
+La referencia completa vive en `docker_help.txt` (cheatsheet de Docker + comandos del proyecto) y en la sección de Docker del README, incluida la tabla de **arranque por servicio**: `docker compose up -d db` (solo PostgreSQL), `up -d backend` (backend + DB) o `up -d --build frontend` (reconstruir y arrancar solo el frontend).
+
+### 🎮 Fix: progreso de los niveles guiados
+
+Al completar un nivel de Practice el sidebar no se actualizaba: el progreso se guardaba en la base de datos pero `MenuLevels` solo cargaba una vez al montar, así que el nivel seguía apareciendo sin marcar hasta recargar la página. Se añadió una `refreshKey` que se incrementa al cerrar el modal `Stats` y dispara un refresco del progreso.
+
+Además se unificó la numeración de niveles: `level_progress` y `practice_stats` guardan ahora el **mismo índice 0-based** (el `+1` se aplica solo al mostrar en el dashboard y en el CSV), y la notificación de nivel completado mostraba "nivel 0" porque usaba el índice crudo — ahora muestra el número real.
+
+### ✅ Verificación
+
+Stack completo levantado con `docker compose up -d --build`: los 3 contenedores arrancan `healthy`, la SPA responde 200 en `:80`, `/health` en `:3001` y el guardado de un nivel se validó de extremo a extremo (POST de progreso + stats → filas correctas en ambas tablas → notificación con el número de nivel correcto).
