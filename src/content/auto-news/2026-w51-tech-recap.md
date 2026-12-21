@@ -3,7 +3,7 @@ title: "Weekly Tech Recap W51"
 description: "¿A tres días de Nochebuena y todavía aguantando deploys de último minuto en producción? Menuda semana para cerrar el año: entre parches de seguridad d"
 pubDate: "2026-12-19"
 author: "Jorge Beneyto Castelló"
-image: "public/img/arquitectura_web.webp"
+image: "img/2026_w51_tech_recap/2026_w51_tech_recap_cover-1200.webp"
 tags: ["tech", "weekly-recap", "ia", "ciberseguridad", "kubernetes", "devops", "anthropic", "xataka", "dev.to", "hacker-news"]
 slug: "2026-w51-tech-recap"
 draft: true
