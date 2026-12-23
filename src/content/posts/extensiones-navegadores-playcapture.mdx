@@ -3,7 +3,7 @@ draft: false
 title: "Extensiones de navegador: qué son, cómo se crean y el caso de PlayCapture"
 description: "Guía práctica sobre extensiones de navegador: anatomía MV3, diferencias entre Chrome, Firefox y Safari, cómo se crea una desde cero y el caso real de PlayCapture, una extensión que descarga el vídeo que se está reproduciendo."
 pubDate: "2026/12/14"
-updatedDate: "2026/12/16"
+updatedDate: "2026/12/23"
 tags: ["extensiones", "navegador", "chrome", "firefox", "javascript", "webextensions", "guia", "playcapture"]
 author: "Jorge Beneyto Castelló"
 image: "img/extensiones_navegadores_playcapture/extensiones_navegadores_playcapture_cover-1200.webp"
@@ -78,7 +78,7 @@ El corazón del paquete es el **`manifest.json`**: declara nombre, versión, per
 | **Content script** | JS inyectado en la página: ve el DOM, dispara eventos |
 | **Popup** | Mini-interfaz al clicar el icono de la barra |
 | **Options page** | Ajustes persistidos (`storage.sync` o `storage.local`) |
-| **Offscreen / motor** | Contexto extra para trabajo pesado (p. ej. crear blobs en Chrome) |
+| **Offscreen / motor** | Contexto extra para trabajo pesado (p. ej. crear blobs o descargar fuera del SW) |
 
 ### Permisos que suelen hacer falta
 
@@ -105,7 +105,7 @@ Mismo motor, prácticamente el mismo ecosistema:
 
 - Background: **`service_worker`** (un solo archivo).
 - APIs: `chrome.*` (también expuestas como `browser.*` vía polyfill).
-- Documentos **offscreen** (`chrome.offscreen`) para `URL.createObjectURL`, parsing pesado, etc.
+- Documentos **offscreen** (`chrome.offscreen`) para DOM/`createObjectURL` fuera del SW — ojo: solo exponen `chrome.runtime`, **no** `downloads`/`storage`.
 - Publicación: [Chrome Web Store](https://chrome.google.com/webstore/devconsole) (Edge usa su propio Partner Center).
 
 ### Firefox
@@ -224,12 +224,12 @@ Repo: [jorbencas/playcapture en GitHub](https://github.com/jorbencas/playcapture
 | Componente | Qué hace en PlayCapture |
 |---|---|
 | `background.js` | `webRequest` clasifica peticiones (m3u8, mpd, mp4, vtt, chunks); estado por pestaña en `storage.session`; orquesta descargas |
-| `content.js` | Rastrea `<video>` en **todos los frames**, envía cuál se reproduce y si está en pausa |
-| `assemble.js` | Ensambla HLS / DASH / MSE en un `Blob` descargable |
-| `offscreen.html` | Motor de blobs en Chromium (`chrome.offscreen`) |
+| `content.js` | Rastrea `<video>` en **todos los frames** (incl. shadow DOM abierto), envía cuál se reproduce y si está en pausa |
+| `assemble.js` | Ensambla HLS / DASH / MSE en un `Blob` descargable; con timeouts de fetch |
+| `offscreen.html` | **Pestaña motor oculta** en Chrome/Edge (APIs completas: downloads, storage, createObjectURL) |
 | `popup/` | UI: «▶ Reproduciendo», streams, subtítulos, progreso |
 | `options/` | Prefijo de nombre, subcarpeta, auto-descarga al pausar |
-| `manifest.json` / `manifest.firefox.json` | Dos manifests: Chromium (SW + offscreen) vs Firefox (scripts + gecko id) |
+| `manifest.json` / `manifest.firefox.json` | Dos manifests: Chromium (SW + pestaña motor) vs Firefox (scripts + gecko id) |
 
 ### Detección: red + `<video>`
 
@@ -249,11 +249,11 @@ chrome.webRequest.onBeforeRequest.addListener(
 );
 ```
 
-Con las cabeceras (`onHeadersReceived`) se completa `Content-Type` y `Content-Length`: sin extensión en la URL, un chunk pequeño suele ser **segmento**; ≥ 5 MB, **archivo**.
+Con las cabeceras (`onHeadersReceived`) se completa `Content-Type` y `Content-Length`: sin extensión en la URL, un chunk pequeño suele ser **segmento**; ≥ 5 MB, **archivo**. También se aceptan manifiestos **sin extensión** (CDN con query, p. ej. `/?…&ct=6`) clasificados por `Content-Type`, y se ignoran lecturas por `bytes=` que no son ítems basura.
 
 **2. Vídeo en reproducción (`content.js`)**
 
-El script corre en `all_frames: true` (si el player vive en un iframe, también se ve). Prioriza el `<video>` **más grande que no esté en pausa** y notifica al service worker con resolución y estado.
+El script corre en `all_frames: true` (si el player vive en un iframe, también se ve) y **recorre shadow DOM abierto** (reproductores embebidos tipo ShadowRoot). Prioriza el `<video>` **más grande que no esté en pausa** y notifica al service worker con resolución y estado.
 
 **3. Descarga**
 
@@ -262,24 +262,20 @@ El script corre en `all_frames: true` (si el player vive en un iframe, también 
 - **DASH (`.mpd`)** → `SegmentList` o `SegmentTemplate` (`$Number$`, `$Time$`, timeline).
 - **MSE sin manifiesto** (p. ej. YouTube `videoplayback`) → agrupa fragmentos por `itag` y concatena por rango `bytes=`.
 
-### El matiz MV3: `URL.createObjectURL` en el service worker
+### El matiz MV3: dónde ensamblar y descargar
 
-En Chrome, el **service worker no puede** crear object URLs de blobs. Por eso existe el documento **offscreen** (`reason: "BLOBS"`): ensambla ahí y devuelve la URL al SW para `chrome.downloads.download`.
+En Chrome, el **service worker no puede** crear object URLs de blobs (`URL.createObjectURL` no existe en el SW). La tentación es un documento **offscreen** (`reason: "BLOBS"`), pero hay un matiz crítico: en Chromium el documento offscreen **solo expone `chrome.runtime`** — no `chrome.downloads` ni `chrome.storage`. Si ahí ensamblas y luego intentas descargar desde el offscreen, el job se queda colgado para siempre.
 
-Firefox **no tiene esa API**. Solución en PlayCapture:
+Firefox **no tiene `chrome.offscreen`**. La arquitectura actual de PlayCapture:
 
-1. Si `assemble.js` está cargado en el **event page** y hay `URL.createObjectURL` → ensambla **directo**.
-2. Si hay `chrome.offscreen` (Chromium) → usa el **offscreen**.
-3. Fallback → pestaña oculta con `offscreen.html`.
+1. **Chrome / Edge** → **pestaña motor oculta** (`tabs.create` con `offscreen.html`, `active:false`): APIs completas (`downloads`, `storage`, `createObjectURL`), ensambla y descarga allí; el SW solo orquesta.
+2. **Firefox** → event page / pestaña oculta con el mismo `offscreen.html` cuando hay APIs de DOM/blobs.
+3. Offscreen clásico de Chromium queda inactivo en este flujo (el permiso sigue en el manifest, pero el motor no depende de él).
 
 ```text
-¿Puedo ensamblar aquí?  ──sí──►  directo (Firefox event page)
-        │ no
-        ▼
-¿Existe chrome.offscreen? ──sí─►  documento offscreen (Chrome/Edge)
-        │ no
-        ▼
-pestaña oculta offscreen.html   (fallback)
+Chrome / Edge ──► pestaña oculta offscreen.html (motor: fetch + blob + downloads)
+Firefox      ──► event page / pestaña oculta (sin chrome.offscreen)
+SW           ──► solo orquesta: detecta, manda jobs, reporta progreso
 ```
 
 ### Instalar PlayCapture
@@ -362,9 +358,9 @@ Esto no es un defecto de tu extensión: son **límites del modelo de seguridad**
 
 ## 🧭 Resumen
 
-Una extensión es **tu código corriendo dentro del navegador**, con permisos declarados y piezas bien separadas: manifest, background, content scripts, popup. En Chromium todo gira en torno al `service_worker` y (si hace falta) documentos offscreen; en Firefox el event page y `scripts[]`; en Safari el mundo Xcode. El estándar WebExtensions te acerca, pero **no te ahorra probar en cada motor**.
+Una extensión es **tu código corriendo dentro del navegador**, con permisos declarados y piezas bien separadas: manifest, background, content scripts, popup. En Chromium todo gira en torno al `service_worker` y, si hace falta más APIs (blobs, descargas), una **pestaña motor oculta** o un documento offscreen — sabiendo que el offscreen solo te da `chrome.runtime`; en Firefox el event page y `scripts[]`; en Safari el mundo Xcode. El estándar WebExtensions te acerca, pero **no te ahorra probar en cada motor**.
 
-**PlayCapture** es un ejemplo completo de ese recorrido: de un scraper Python atado a HDFull a una extensión MV3 que observa la red, sabe qué `<video>` se está reproduciendo, ensambla HLS/DASH/MSE y usa el gestor de descargas del propio navegador — con doble manifest para Chrome y Firefox.
+**PlayCapture** es un ejemplo completo de ese recorrido: de un scraper Python atado a HDFull a una extensión MV3 que observa la red (también manifiestos sin extensión en la URL), sabe qué `<video>` se está reproduciendo (frames + shadow DOM), ensambla HLS/DASH/MSE en una pestaña motor con APIs completas y usa el gestor de descargas del propio navegador — con doble manifest para Chrome y Firefox.
 
 Si te animas a crear la tuya, empieza por el modo desarrollador, un `manifest` de 20 líneas y un content script que haga `console.log(document.title)`. El resto es iterar.
 
