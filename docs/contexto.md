@@ -1,6 +1,6 @@
 # Contexto del proyecto — Blog
 
-**Última actualización**: 2026-12-21 (Mecano: post actualizado — Docker multi-stage, alias mc_*, fix progreso de niveles guiados)
+**Última actualización**: 2026-12-25 (Decoración navideña: componente aislado nieve + luces, activo 6 dic → 6 en)
 **Stack**: Astro 6.4 + Svelte 5 + Tailwind CSS 4.3 | Vercel static | Node >= 22
 **Idioma**: Español
 **Deploy**: `blog-jorbencas.vercel.app`
@@ -43,6 +43,7 @@
 | 2026-12 | **Post canónico Project Generator**: nuevo `myprojects/project-generator.mdx` (doc completa de `project_generator/` de test_githubActions: arquitectura, módulos, workflow, secrets, cuota Gemini compartida, CLI, resiliencia, troubleshooting); sección obsoleta de devjobs-automation-suite reescrita como resumen + link; fix 10 enlaces rotos `](/myprojects/` → `](/proyectos/` |
 | 2026-12 | **Tech Pulse tipo→Telegram**: nueva §7 en `myprojects/tech-pulse-dashboard.mdx` documentando cómo el campo `tipo` de `FUENTES` enruta cada fuente a los 3 reports (noticia/default→scrape_news→report tech; herramienta→scrape_tools→Report herramientas; tips no lee FUENTES→tips_generator→report tips), con tabla de cadencias y workflows. Secciones renumeradas (AI Skills→8, Conclusiones→9), `updatedDate`→2026-12-17 |
 | 2026-12 | **Post Mecano actualizado**: `myprojects/mi-primer-proyecto.mdx` — `updatedDate`→2026-12-21; sección Docker corregida (build multi-stage dentro de Docker, backend expuesto :3001, sintaxis `docker compose`, nuevo bloque de arranque por servicio `up -d <svc>`); nueva § "Actualización: Diciembre 2026" (alias `mc_*` + `docker_help.txt`, fix progreso de niveles guiados: refreshKey en MenuLevels, numeración 0-based consistente en level_progress/practice_stats, notificación "nivel N"); build `astro build` verificado sin errores |
+| 2026-12 | **Decoración navideña**: `ChristmasDecoration.astro` — nieve + luces header/footer, inyectado en cliente solo del 6 dic al 6 en (cualquier año), `prefers-reduced-motion`, montado en `Layout.astro` |
 
 ## Mejoras implementadas
 
@@ -126,6 +127,14 @@
 - **Enlaces rotos**: 10 enlaces `](/myprojects/` → `](/proyectos/` en 5 archivos (`devjobs-automation-suite`, `instalacion-devjobs`, `instalacion-ffmpeg`, `instalacion-tech-pulse`, `instalacion-telegram`) — no existía ruta `/myprojects/` (la colección `myprojects` se sirve en `/proyectos/`)
 - Build verificado sin errores (`npx astro build` exit 0; página `/proyectos/project-generator/` generada y en sitemap)
 
+### 10. Decoración navideña estacional ✅
+- **src/components/ChristmasDecoration.astro**: nuevo componente autocontenido (CSS global `.xmas-*` + script `is:inline`). Nieve en overlay fijo (`z-[110]`, `pointer-events-none`) y tiras de luces (rojo/verde/dorado/azul) en `#site-header` y `<footer>`
+- **Activación**: en cliente `(mes===12 && día>=6) || (mes===1 && día<=6)` — cualquier año, sin rebuild. Fuera de temporada no se inyecta DOM (cero markup SSR)
+- **Accesibilidad**: `prefers-reduced-motion` → sin animación de nieve/luces; todo `aria-hidden="true"`
+- **ClientRouter**: re-inyección en `astro:page-load` con guard `data-xmas` para no duplicar
+- **src/layouts/Layout.astro**: import + `<ChristmasDecoration />` tras `<Header />` (cubre todas las páginas vía ContentLayout/ToolLayout/etc.)
+- Build verificado sin errores
+
 ## Contenido
 
 5 colecciones MDX en `src/content/`:
@@ -156,7 +165,7 @@ Orden de secciones: Mis_Proyectos → Mini_Herramientas → Retos → Últimos_P
 
 - **Layouts**: `PostLayout.astro` (TOC en grid), `Layout.astro` (tema, anti-flash), `ProjectLayout.astro`, `ContentLayout.astro` (orquesta SEO: pageType/image/dateModified → Layout)
 - **SEO**: `src/components/SEO.astro` (title/description truncados 60/155, canónico, hreflang, OG/Twitter, JSON-LD por pageType: home/tool/project/blog, `og:image` cover→fallback `/api/og`), sitemap vía `@astrojs/sitemap` en `astro.config.mjs`, `public/robots.txt`
-- **Componentes clave**: `TableOfContents.astro` (mobile details + desktop sidebar), `Breadcrumbs.astro`, `Navbar.astro` (slot para buscador mobile, botón X dedicado para cerrar menú, sin cierre por backdrop/Escape/resize), `Header.astro`, `Buscador.astro`, `CopyPost.astro` (3 botones), `ScrollToTop.astro`, `Archive.astro` (todos los años visibles, sin toggle), `CodeTabs.svelte` (4-lang tabs interactivos), `Disqus.astro` (comentarios)
+- **Componentes clave**: `TableOfContents.astro` (mobile details + desktop sidebar), `Breadcrumbs.astro`, `Navbar.astro` (slot para buscador mobile, botón X dedicado para cerrar menú, sin cierre por backdrop/Escape/resize), `Header.astro`, `Buscador.astro`, `CopyPost.astro` (3 botones), `ScrollToTop.astro`, `Archive.astro` (todos los años visibles, sin toggle), `CodeTabs.svelte` (4-lang tabs interactivos), `Disqus.astro` (comentarios), `ChristmasDecoration.astro` (nieve + luces 6 dic→6 en, solo cliente)
 - **Cards**: `Card.astro` (unificado, paramétrico por acento: cyan/emerald/purple, aspectRatio, overlay, difficulty badge, repository icon)
 - **Guías**: 15 archivos `src/content/posts/guia-0-100-*.mdx`
 - **Docker**: `Dockerfile` (multi-stage build: node:22-alpine builder → serve estático), `docker-compose.yml` (servicio blog con healthcheck), `.dockerignore`
